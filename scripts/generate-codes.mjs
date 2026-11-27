@@ -9,6 +9,11 @@
 import { randomBytes, scryptSync } from "crypto";
 import { PrismaClient } from "@prisma/client";
 
+// en local, lit .env ; sur le serveur (Coolify), les variables sont déjà dans l'environnement
+try {
+  process.loadEnvFile(".env");
+} catch {}
+
 const WORDS = ["SAPIN", "NEIGE", "ETOILE", "LUTIN", "RENNE", "HOUX", "BOUGIE", "GIVRE", "FLOCON", "CLOCHE", "TRAINEAU", "BUCHE"];
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
