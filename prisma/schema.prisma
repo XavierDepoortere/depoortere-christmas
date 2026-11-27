@@ -1,0 +1,52 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Participant {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  normalizedName String @unique
+  createdAt DateTime @default(now())
+
+  // Idées cadeaux
+  giftIdea1      String?
+  giftIdea2      String?
+  giftIdea3      String?
+  
+  // Relations
+  drawsMade     Draw[] @relation("Drawer")
+  drawsReceived Draw[] @relation("Drawn")
+}
+
+model HighScore {
+  id        Int      @id @default(autoincrement())
+  pseudo    String
+  score     Int
+  createdAt DateTime @default(now())
+
+  @@index([score])
+}
+
+model Draw {
+  id          String      @id @default(cuid())
+  drawerId    String
+  drawnId     String
+  createdAt   DateTime    @default(now())
+  
+  // Relations
+  drawer      Participant @relation("Drawer", fields: [drawerId], references: [id], onDelete: Cascade)
+  drawn       Participant @relation("Drawn", fields: [drawnId], references: [id], onDelete: Cascade)
+  
+  @@unique([drawerId])
+}
