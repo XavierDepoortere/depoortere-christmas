@@ -1,12 +1,18 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { normalize } from "@/lib/christmas";
+import { getSessionParticipant } from "@/lib/session";
 
+// GET : nombre de tirages (public) + le résultat de la personne CONNECTÉE si elle a déjà
+// tiré (jamais celui des autres) : sa lettre a déjà reçu une réponse.
 export async function GET() {
   try {
     const drawsCount = await prisma.draw.count();
+    const me = await getSessionParticipant();
+    const mine = me
+      ? await prisma.draw.findUnique({ where: { drawerId: me.id }, include: { drawn: true } })
+      : null;
 
-    return NextResponse.json({ drawsCount });
+    return NextResponse.json({ drawsCount, myDrawnName: mine?.drawn.name ?? null });
   } catch (error) {
     console.error("Erreur:", error);
     return NextResponse.json(
@@ -16,45 +22,28 @@ export async function GET() {
   }
 }
 
-export async function POST(req: Request) {
+// POST : tirage de la personne CONNECTÉE (le prénom vient de la session, jamais du
+// navigateur : un invité ou un autre participant ne peut pas tirer à sa place).
+// Si elle a déjà tiré, on lui redonne son résultat : il n'est visible que par elle.
+export async function POST() {
   try {
-    const { name } = await req.json();
-
-    if (!name || typeof name !== "string") {
-      return NextResponse.json({ error: "Prénom invalide" }, { status: 400 });
+    const me = await getSessionParticipant();
+    if (!me) {
+      return NextResponse.json({ error: "Connexion requise" }, { status: 401 });
     }
 
-    const providedName = normalize(name);
-
-    // Récupérer le participant
-    const participant = await prisma.participant.findUnique({
-      where: { normalizedName: providedName },
-      include: {
-        drawsMade: {
-          include: { drawn: true },
-        },
-      },
+    const existing = await prisma.draw.findUnique({
+      where: { drawerId: me.id },
+      include: { drawn: true },
     });
-
-    if (!participant) {
-      return NextResponse.json(
-        { error: "Ce prénom n'existe pas dans la liste" },
-        { status: 404 }
-      );
-    }
-
-    // Vérifier si la personne a déjà tiré
-    if (participant.drawsMade.length > 0) {
+    if (existing) {
       const drawsCount = await prisma.draw.count();
-
-      return NextResponse.json(
-        {
-          error: "Vous avez déjà effectué votre tirage",
-          drawnName: "",
-          drawsCount,
-        },
-        { status: 400 }
-      );
+      return NextResponse.json({
+        success: true,
+        alreadyDrawn: true,
+        drawnName: existing.drawn.name,
+        drawsCount,
+      });
     }
 
     // Récupérer les participants déjà tirés
@@ -69,7 +58,7 @@ export async function POST(req: Request) {
     const availableParticipants = await prisma.participant.findMany({
       where: {
         AND: [
-          { id: { not: participant.id } },
+          { id: { not: me.id } },
           { id: { notIn: Array.from(drawnIds) } },
         ],
       },
@@ -88,22 +77,21 @@ export async function POST(req: Request) {
     );
     const drawnParticipant = availableParticipants[randomIndex];
 
-    // Enregistrer le tirage
+    // Enregistrer le tirage (drawerId unique : deux clics simultanés ne font qu'un tirage)
     const draw = await prisma.draw.create({
       data: {
-        drawerId: participant.id,
+        drawerId: me.id,
         drawnId: drawnParticipant.id,
       },
-      include: { drawer: true, drawn: true },
+      include: { drawn: true },
     });
 
-    // Compter les tirages après création
     const drawsCount = await prisma.draw.count();
 
     return NextResponse.json({
       success: true,
+      alreadyDrawn: false,
       drawnName: draw.drawn.name,
-      drawerName: draw.drawer.name,
       drawsCount,
     });
   } catch (error) {

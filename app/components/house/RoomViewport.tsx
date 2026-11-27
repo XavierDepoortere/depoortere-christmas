@@ -1,0 +1,213 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+// Cadre commun aux pièces des maisons (salon, cuisine…).
+// Le décor (repère x∈[viewX0, viewX0+viewW] × y∈[0, 800]) remplit la hauteur de l'écran :
+//  - plus large que l'écran (téléphone) → on le fait défiler (glisser ou flèches) ;
+//  - plus étroit (écran large) → il est centré, les murs/sols peuvent déborder sur les côtés.
+export default function RoomViewport({
+  viewX0 = -100,
+  viewW = 1200,
+  focusX = 500,
+  focusPoints,
+  background = "#2a0f10",
+  onExit,
+  overlay,
+  children,
+}: {
+  viewX0?: number;
+  viewW?: number;
+  /** point du décor centré à l'entrée */
+  focusX?: number;
+  /** points du décor (x) sur lesquels s'arrêtent les flèches ; par défaut : bord gauche, entrée, bord droit */
+  focusPoints?: number[];
+  background?: string;
+  onExit: () => void;
+  /** éléments HTML au-dessus du décor (gros plans…) */
+  overlay?: React.ReactNode;
+  /** contenu SVG du décor */
+  children: React.ReactNode;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [offset, setOffset] = useState<number | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [hint, setHint] = useState(true);
+  const dragged = useRef(false);
+
+  useEffect(() => {
+    const el = rootRef.current!;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    const t = window.setTimeout(() => setHint(false), 3500);
+    return () => {
+      ro.disconnect();
+      clearTimeout(t);
+    };
+  }, []);
+
+  const u = size.h ? size.h / 800 : 0;
+  const worldW = viewW * u;
+  const worldH = 800 * u;
+  const maxOffset = Math.max(0, worldW - size.w);
+  const clamp = (v: number) => Math.min(Math.max(v, 0), maxOffset);
+  const center = clamp((focusX - viewX0) * u - size.w / 2);
+  const x = clamp(offset ?? center);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (maxOffset <= 0) return;
+    const startX = e.clientX;
+    const start = x;
+    dragged.current = false;
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      if (!dragged.current && Math.abs(dx) > 8) {
+        dragged.current = true;
+        setDragging(true);
+        setHint(false);
+      }
+      if (dragged.current) setOffset(clamp(start - dx));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      setDragging(false);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
+  // un glissé ne doit pas être pris pour un toucher sur un objet du décor
+  const onClickCapture = (e: React.MouseEvent) => {
+    if (dragged.current) {
+      e.stopPropagation();
+      e.preventDefault();
+      dragged.current = false;
+    }
+  };
+
+  // flèches : arrêts successifs (par défaut bord gauche ← point d'entrée → bord droit)
+  const stops = [...new Set((focusPoints ?? [viewX0, focusX, viewX0 + viewW]).map((fx) => Math.round(clamp((fx - viewX0) * u - size.w / 2))))].sort(
+    (a, b) => a - b
+  );
+  const go = (dir: -1 | 1) => {
+    setHint(false);
+    const next = dir < 0 ? [...stops].reverse().find((s) => s < x - 4) : stops.find((s) => s > x + 4);
+    setOffset(next ?? (dir < 0 ? 0 : maxOffset));
+  };
+
+  return (
+    <div className="rv-root" ref={rootRef} style={{ background }}>
+      <div
+        className={`rv-world ${dragging ? "is-dragging" : ""}`}
+        style={{
+          width: worldW,
+          height: worldH,
+          left: Math.max(0, (size.w - worldW) / 2),
+          transform: `translateX(${-x}px)`,
+        }}
+        onPointerDown={onPointerDown}
+        onClickCapture={onClickCapture}
+      >
+        <svg className="rv-svg" viewBox={`${viewX0} 0 ${viewW} 800`}>
+          {children}
+        </svg>
+      </div>
+
+      {maxOffset > 0 && x > 4 && (
+        <button className="rv-arrow is-left" onClick={() => go(-1)} aria-label="Regarder à gauche">
+          ‹
+        </button>
+      )}
+      {maxOffset > 0 && x < maxOffset - 4 && (
+        <button className="rv-arrow is-right" onClick={() => go(1)} aria-label="Regarder à droite">
+          ›
+        </button>
+      )}
+      {maxOffset > 0 && <p className={`rv-hint ${hint ? "" : "is-hidden"}`}>← Glisse pour explorer →</p>}
+
+      <button className="rv-exit" onClick={onExit}>
+        ← Sortir
+      </button>
+
+      {overlay}
+
+      <style jsx global>{`
+        .rv-root {
+          position: absolute;
+          inset: 0;
+          z-index: 50;
+          overflow: hidden;
+          animation: rv-enter 0.6s ease-out;
+        }
+        @keyframes rv-enter {
+          from { opacity: 0; transform: scale(1.12); }
+          to { opacity: 1; transform: none; }
+        }
+        .rv-world {
+          position: absolute;
+          bottom: 0;
+          touch-action: none;
+          transition: transform 0.45s cubic-bezier(0.25, 0.8, 0.3, 1);
+          will-change: transform;
+        }
+        .rv-world.is-dragging {
+          transition: none;
+        }
+        .rv-svg {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          overflow: visible; /* murs et sols débordent sur les côtés (écrans larges) */
+        }
+        .rv-arrow {
+          position: absolute;
+          top: 50%;
+          z-index: 3;
+          width: 2.75rem;
+          height: 2.75rem;
+          margin-top: -1.375rem;
+          border-radius: 999px;
+          background: rgba(0, 0, 0, 0.45);
+          color: #fff;
+          font-size: 1.8rem;
+          line-height: 1;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .rv-arrow.is-left { left: 0.5rem; }
+        .rv-arrow.is-right { right: 0.5rem; }
+        .rv-hint {
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: calc(1.2rem + env(safe-area-inset-bottom));
+          z-index: 3;
+          text-align: center;
+          color: rgba(255, 255, 255, 0.85);
+          font-size: 0.9rem;
+          text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+          pointer-events: none;
+          transition: opacity 0.6s;
+        }
+        .rv-hint.is-hidden {
+          opacity: 0;
+        }
+        .rv-exit {
+          position: absolute;
+          top: calc(var(--header-height) + 0.75rem);
+          left: 0.75rem;
+          z-index: 4;
+          padding: 0.5rem 0.9rem;
+          border-radius: 999px;
+          background: rgba(0, 0, 0, 0.45);
+          color: #fff;
+          font-weight: 600;
+        }
+      `}</style>
+    </div>
+  );
+}

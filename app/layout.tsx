@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Depoortere's Christmas 2025",
+  title: "Depoortere's Christmas 2026",
   icons: {
     icon: "/favicon-christmas.png",
     apple: "/favicon-christmas.png",

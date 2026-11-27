@@ -4,15 +4,10 @@ import { normalize } from "@/lib/christmas";
 
 export async function GET() {
   try {
+    // Route publique : ne JAMAIS y renvoyer les tirages (qui a tiré qui), sinon n'importe qui
+    // les lit dans le navigateur. Seulement ce qu'affiche la liste d'idées cadeaux.
     const participants = await prisma.participant.findMany({
-      include: {
-        drawsMade: {
-          include: {
-            drawn: true,
-          },
-        },
-        drawsReceived: true,
-      },
+      select: { id: true, name: true, giftIdea1: true, giftIdea2: true, giftIdea3: true },
       orderBy: {
         name: "asc",
       },
@@ -47,7 +42,9 @@ export async function POST() {
       skipDuplicates: true,
     });
 
-    const participants = await prisma.participant.findMany();
+    const participants = await prisma.participant.findMany({
+      select: { id: true, name: true, giftIdea1: true, giftIdea2: true, giftIdea3: true },
+    });
     return NextResponse.json(participants);
   } catch (error) {
     console.error("Erreur:", error);

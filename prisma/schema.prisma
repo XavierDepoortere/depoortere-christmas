@@ -24,18 +24,55 @@ model Participant {
   giftIdea2      String?
   giftIdea3      String?
   
+  // Connexion : code personnel (haché, jamais stocké en clair) + verrou anti-essais
+  codeHash       String?
+  failedLogins   Int       @default(0)
+  lockedUntil    DateTime?
+
+  // Progression sauvegardée (suit la personne d'un appareil à l'autre)
+  openedDays      Int[]    @default([])
+  discoveredGames String[] @default([])
+  clueFound       Boolean  @default(false)
+
   // Relations
   drawsMade     Draw[] @relation("Drawer")
   drawsReceived Draw[] @relation("Drawn")
+  sessions      Session[]
+}
+
+model Session {
+  id            String      @id @default(cuid())
+  // empreinte SHA-256 du jeton du cookie (le jeton lui-même n'est jamais stocké)
+  tokenHash     String      @unique
+  participantId String
+  createdAt     DateTime    @default(now())
+  expiresAt     DateTime
+
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@index([participantId])
 }
 
 model HighScore {
   id        Int      @id @default(autoincrement())
+  // "traineau" ou "boules" ; les scores de l'ancien jeu de flocons gardent "flocons"
+  game      String   @default("flocons")
   pseudo    String
   score     Int
   createdAt DateTime @default(now())
 
-  @@index([score])
+  @@index([game, score])
+}
+
+// Partie de mini-jeu ouverte par le serveur : un score n'est accepté qu'avec le ticket
+// d'une vraie partie, une seule fois, et s'il est atteignable dans le temps écoulé.
+model GameRun {
+  id        String    @id @default(cuid())
+  game      String
+  startedAt DateTime  @default(now())
+  usedAt    DateTime?
+
+  @@index([startedAt])
 }
 
 model Draw {
