@@ -7,7 +7,8 @@ import { useEffect, useState } from "react";
 // pour découvrir à qui l'on offre un cadeau. Le tirage lui-même reste fait côté serveur
 // (POST /api/christmas-draws) pour la personne CONNECTÉE : un invité doit d'abord se connecter.
 
-type Step = "write" | "posting" | "envelope" | "open";
+// box : la boîte en gros plan ; lever son drapeau sort la lettre à écrire (write)
+type Step = "box" | "write" | "posting" | "envelope" | "open";
 
 // prénom écrit par un invité sur la plaque de la boîte (décoratif, gardé sur l'appareil)
 const PLATE_KEY = "plaque-boite";
@@ -54,15 +55,14 @@ export default function SantaLetter({
       .then((d) => {
         if (!alive) return;
         if (d) setCount(d.drawsCount);
+        // déjà tiré : la réponse revient quand on reposte la lettre (le serveur la renvoie)
         if (d?.myDrawnName) {
           setDrawn(cap(d.myDrawnName));
           setAlready(true);
-          setStep((s) => (s === "open" ? s : "envelope"));
-        } else {
-          setStep((s) => (s === "loading" ? "write" : s));
         }
+        setStep((s) => (s === "loading" ? "box" : s));
       })
-      .catch(() => alive && setStep((s) => (s === "loading" ? "write" : s)));
+      .catch(() => alive && setStep((s) => (s === "loading" ? "box" : s)));
     return () => {
       alive = false;
     };
@@ -102,19 +102,23 @@ export default function SantaLetter({
     }
   };
 
-  // le petit drapeau de la boîte : envoie la lettre (ou demande de se connecter)
+  // le petit drapeau de la boîte : il se lève et la lettre au Père Noël apparaît
+  // (un invité doit d'abord se connecter)
+  const [flagUp, setFlagUp] = useState(false);
   const flag = () => {
     if (!me) return onLogin();
-    if (sending || step !== "write") return;
-    post();
+    if (flagUp || step !== "box") return;
+    setFlagUp(true);
+    // lettre déjà partie : le drapeau sort directement la réponse du Père Noël
+    wait(500).then(() => setStep(already && drawn ? "envelope" : "write"));
   };
 
   return (
     <div className="sl-root" onClick={onClose}>
       <div className="sl-stage" onClick={(e) => e.stopPropagation()}>
         {/* la boîte aux lettres en gros plan (invité comme connecté) : on lève le petit drapeau
-            pour envoyer la lettre ; un invité est d'abord invité à se connecter */}
-        {(!me || step === "write" || step === "posting") && (
+            pour écrire la lettre au Père Noël ; un invité est d'abord invité à se connecter */}
+        {(!me || step === "box" || step === "loading") && (
           <div className="sl-box">
             <div className="sl-box-art">
               <svg viewBox="-10 0 240 270">
@@ -133,10 +137,6 @@ export default function SantaLetter({
                     <stop offset="0" stopColor="#7a5230" />
                     <stop offset="1" stopColor="#4a2e18" />
                   </linearGradient>
-                  {/* la lettre ne se voit qu'au-dessus de la fente */}
-                  <clipPath id="sl-slot-clip">
-                    <rect x="-10" y="0" width="240" height="95" />
-                  </clipPath>
                 </defs>
                 {/* neige au sol et poteau */}
                 <ellipse cx="100" cy="258" rx="80" ry="10" fill="#dfe9ff" />
@@ -164,24 +164,13 @@ export default function SantaLetter({
                 <path d="M60 50 q10 -4 18 4 q-10 4 -18 -4z M78 54 q4 -10 14 -10 q-2 10 -14 10z" fill="#1f6b45" />
                 <circle cx="78" cy="54" r="3.2" fill="#d01c2a" />
                 <circle cx="82" cy="51" r="2.6" fill="#d01c2a" />
-                {/* la lettre du Père Noël qui dépasse de la fente (connecté) : elle y glisse à l'envoi */}
-                {me && (
-                  <g clipPath="url(#sl-slot-clip)">
-                    <g className={`sl-mail ${step === "posting" ? "is-posting" : ""}`}>
-                      <rect x="78" y="66" width="44" height="30" rx="1.5" fill="#fffdf3" stroke="#d9cfb4" strokeWidth="0.8" />
-                      <path d="M78 66 l22 14 l22 -14" stroke="#c0161f" strokeWidth="1.2" fill="none" />
-                      <rect x="110" y="69" width="8" height="9" fill="#1f6b45" />
-                    </g>
-                  </g>
-                )}
-                <rect x="62" y="94" width="76" height="8" rx="3" fill="url(#sl-brass)" />
-                {/* drapeau : baissé au repos, on le lève pour envoyer la lettre */}
+                {/* drapeau : baissé au repos, on le lève pour écrire la lettre */}
                 <g transform="translate(172.5 128)">
                   <g
-                    className={`sl-flag ${sending || step === "posting" ? "is-up" : ""} ${sending ? "is-busy" : ""}`}
+                    className={`sl-flag ${flagUp ? "is-up" : ""}`}
                     role="button"
                     tabIndex={0}
-                    aria-label={me ? "Lever le drapeau pour envoyer la lettre au Père Noël" : "Se connecter pour envoyer une lettre"}
+                    aria-label={me ? "Lever le drapeau pour écrire au Père Noël" : "Se connecter pour écrire au Père Noël"}
                     onClick={flag}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
@@ -212,11 +201,7 @@ export default function SantaLetter({
             </div>
             {me ? (
               <p className="sl-box-text">
-                {step === "posting"
-                  ? "Ta lettre part chez le Père Noël…"
-                  : sending
-                    ? "Le facteur arrive…"
-                    : "Ta lettre est prête ! Lève le petit drapeau pour l'envoyer au Père Noël."}
+                {already ? "Tu as du courrier !" : "Lève le petit drapeau pour envoyer ta lettre au Père Noël !"}
               </p>
             ) : (
               <>
@@ -226,17 +211,42 @@ export default function SantaLetter({
                 </button>
               </>
             )}
+          </div>
+        )}
+
+        {/* la lettre au Père Noël, sortie par le drapeau : on la poste pour le tirage */}
+        {me && (step === "write" || step === "posting") && (
+          <form
+            className={`sl-letter ${step === "posting" ? "is-posting" : ""}`}
+            onSubmit={(e) => {
+              e.preventDefault();
+              post();
+            }}
+          >
+            <span className="sl-stamp" aria-hidden>
+              ★
+            </span>
+            <p className="sl-hello">Cher Père Noël,</p>
+            <p>
+              je m&apos;appelle <span className="sl-name">{cap(me.name)}</span>
+            </p>
+            <p>et j&apos;ai été très sage cette année.</p>
+            <p>Peux-tu me dire à qui je dois offrir un cadeau ?</p>
+            <p className="sl-sign">Merci, et joyeux Noël !</p>
             {error && (
               <p className="sl-error" role="alert">
                 {error}
               </p>
             )}
-            {me && count !== null && total > 0 && (
+            <button type="submit" className="sl-post" disabled={sending || step !== "write"}>
+              {sending ? "En route…" : "✉ Poster ma lettre"}
+            </button>
+            {count !== null && total > 0 && (
               <p className="sl-count">
                 {count} lettre{count > 1 ? "s" : ""} déjà postée{count > 1 ? "s" : ""} sur {total}
               </p>
             )}
-          </div>
+          </form>
         )}
 
         {me && (step === "envelope" || step === "open") && (
@@ -285,6 +295,58 @@ export default function SantaLetter({
           flex-direction: column;
           align-items: center;
           gap: 1rem;
+        }
+        .sl-letter {
+          --line: 1.9rem;
+          position: relative;
+          width: min(90vw, 400px);
+          padding: 1.4rem 1.4rem 1rem 2.4rem;
+          color: #24345f;
+          line-height: var(--line);
+          background-color: #fffdf3;
+          background-image:
+            linear-gradient(90deg, transparent 1.7rem, rgba(208, 28, 42, 0.45) 1.7rem, rgba(208, 28, 42, 0.45) calc(1.7rem + 2px), transparent 0),
+            repeating-linear-gradient(180deg, transparent 0 calc(var(--line) - 1px), rgba(60, 110, 170, 0.25) calc(var(--line) - 1px) var(--line));
+          background-position: 0 1.4rem;
+          box-shadow: 0 20px 40px rgba(0, 0, 0, 0.55);
+          transform: rotate(-1deg);
+          animation: sl-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.05);
+        }
+        .sl-letter.is-posting {
+          animation: sl-post 1.1s ease-in forwards;
+        }
+        .sl-letter p {
+          margin: 0;
+        }
+        .sl-hello {
+          font-size: 1.3rem;
+          color: #c0161f;
+        }
+        .sl-sign {
+          text-align: right;
+          padding-right: 0.5rem;
+        }
+        .sl-stamp {
+          position: absolute;
+          top: 0.8rem;
+          right: 0.9rem;
+          width: 2.6rem;
+          height: 3rem;
+          display: grid;
+          place-items: center;
+          color: #ffd166;
+          font-size: 1.4rem;
+          background: #1f6b45;
+          outline: 3px dotted #fffdf3;
+          outline-offset: -3px;
+          transform: rotate(6deg);
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+        }
+        .sl-name {
+          padding: 0 0.3rem;
+          border-bottom: 2px dashed #c0161f;
+          font-weight: 700;
+          color: #c0161f;
         }
         .sl-error {
           color: #c0161f;
@@ -456,14 +518,8 @@ export default function SantaLetter({
         .sl-flag.is-up {
           transform: rotate(0deg);
         }
-        .sl-flag.is-busy {
-          cursor: wait;
-        }
-        .sl-mail {
-          transition: transform 0.9s ease-in;
-        }
-        .sl-mail.is-posting {
-          transform: translateY(34px);
+        .sl-flag.is-up {
+          cursor: default;
         }
         /* champ posé exactement sur la plaque (x 46→154, y 118→152 du dessin -10…230 × 270) */
         .sl-plate {
@@ -537,6 +593,16 @@ export default function SantaLetter({
             opacity: 0;
           }
         }
+        @keyframes sl-post {
+          40% {
+            transform: scale(0.55, 0.35) rotate(0deg);
+            opacity: 1;
+          }
+          to {
+            transform: translateY(70vh) scale(0.2, 0.12);
+            opacity: 0;
+          }
+        }
         @keyframes sl-arrive {
           from {
             transform: translateY(-60vh) rotate(-12deg);
@@ -563,6 +629,7 @@ export default function SantaLetter({
         }
         @media (prefers-reduced-motion: reduce) {
           .sl-flag,
+          .sl-letter,
           .sl-envelope,
           .sl-seal {
             animation: none !important;
