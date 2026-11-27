@@ -174,21 +174,77 @@ function Window() {
   );
 }
 
+function SHook({ x }: { x: number }) {
+  // crochet en S accroché à la barre (y 251) ; l'extrémité basse arrive à y 266
+  return (
+    <path
+      d={`M${x} 249 q4 0 4 4 q0 4 -4 4 q-4 0 -4 4.5 q0 4.5 4 4.5`}
+      stroke="#3d3a38"
+      strokeWidth="1.8"
+      fill="none"
+      strokeLinecap="round"
+    />
+  );
+}
+
 function CopperPans() {
+  // casseroles en cuivre suspendues par le manche, fond tourné vers nous
+  const pans = [
+    { x: -20, r: 20, l: 30 },
+    { x: 38, r: 28, l: 36 },
+    { x: 98, r: 16, l: 26 },
+  ];
+  const HOOK_Y = 266;
   return (
     <g>
-      <rect x="-70" y="250" width="190" height="6" rx="3" fill="#7a5a3a" />
-      {[
-        { x: -45, r: 22, l: 34 },
-        { x: 10, r: 28, l: 40 },
-        { x: 75, r: 18, l: 30 },
-      ].map((p, k) => (
-        <g key={k}>
-          <path d={`M${p.x} 256 v${p.l}`} stroke="#b06a33" strokeWidth="5" strokeLinecap="round" />
-          <circle cx={p.x} cy={256 + p.l + p.r} r={p.r} fill="url(#ki-copper)" />
-          <circle cx={p.x - p.r * 0.35} cy={256 + p.l + p.r * 0.65} r={p.r * 0.25} fill="rgba(255,255,255,0.35)" />
-        </g>
+      {/* barre murale + supports */}
+      {[-62, 112].map((bx) => (
+        <rect key={bx} x={bx - 3} y="238" width="6" height="14" rx="1.5" fill="#5e4630" />
       ))}
+      <rect x="-72" y="248" width="194" height="5" rx="2.5" fill="#8c6a45" />
+      <rect x="-70" y="248.6" width="190" height="1.4" rx="0.7" fill="rgba(255,255,255,0.3)" />
+      <circle cx="-73" cy="250.5" r="4" fill="#6b4f33" />
+      <circle cx="123" cy="250.5" r="4" fill="#6b4f33" />
+
+      {/* louche en bois */}
+      <g>
+        <SHook x={-55} />
+        <path d={`M-55 ${HOOK_Y - 3} V326`} stroke="#a87444" strokeWidth="4.5" strokeLinecap="round" />
+        <circle cx="-55" cy={HOOK_Y + 1} r="1.6" fill="#5e4630" />
+        <path d="M-66 326 a11 10 0 0 0 22 0Z" fill="#c49a6c" stroke="#8a5f38" strokeWidth="1.5" />
+        <path d="M-62 328 a7 5 0 0 0 9 3" stroke="rgba(255,255,255,0.35)" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+      </g>
+
+      {pans.map((p, k) => {
+        const cy = HOOK_Y + p.l + p.r;
+        return (
+          <g key={k}>
+            {/* ombre portée sur le mur */}
+            <circle cx={p.x + 4} cy={cy + 5} r={p.r} fill="rgba(0,0,0,0.14)" />
+            <SHook x={p.x} />
+            {/* manche en laiton avec trou de suspension */}
+            <rect x={p.x - 3.5} y={HOOK_Y - 5} width="7" height={p.l + 8} rx="3.5" fill="#9a5a28" />
+            <rect x={p.x - 1.2} y={HOOK_Y - 3} width="1.6" height={p.l + 4} rx="0.8" fill="rgba(255,255,255,0.25)" />
+            <circle cx={p.x} cy={HOOK_Y} r="2" fill="#2e2016" />
+            {/* rebord, fond martelé, cercles de tournage */}
+            <circle cx={p.x} cy={cy} r={p.r} fill="#8a4318" />
+            <circle cx={p.x} cy={cy} r={p.r - 3} fill="url(#ki-copper)" />
+            <circle cx={p.x} cy={cy} r={p.r * 0.62} fill="none" stroke="rgba(90,40,10,0.22)" strokeWidth="1" />
+            <circle cx={p.x} cy={cy} r={p.r * 0.3} fill="none" stroke="rgba(90,40,10,0.18)" strokeWidth="1" />
+            {/* rivets du manche */}
+            <circle cx={p.x - 2.4} cy={cy - p.r + 5} r="1.3" fill="#5a2e14" />
+            <circle cx={p.x + 2.4} cy={cy - p.r + 5} r="1.3" fill="#5a2e14" />
+            {/* reflet en arc */}
+            <path
+              d={`M${p.x - p.r * 0.7} ${cy - p.r * 0.05} A${p.r * 0.72} ${p.r * 0.72} 0 0 1 ${p.x - p.r * 0.1} ${cy - p.r * 0.7}`}
+              stroke="rgba(255,240,220,0.55)"
+              strokeWidth={Math.max(2, p.r * 0.14)}
+              fill="none"
+              strokeLinecap="round"
+            />
+          </g>
+        );
+      })}
     </g>
   );
 }
@@ -508,7 +564,7 @@ function Shelves({ onAdvent }: { onAdvent: () => void }) {
           <path key={k} d={`M${cx} 246 V214 q0 -8 7 -8`} stroke="url(#ki-candycane)" strokeWidth="4" fill="none" strokeLinecap="round" />
         ))}
       </g>
-      {/* étagère basse : calendrier de l'Avent en bois (ouvre le calendrier) + une assiette */}
+      {/* étagère basse : calendrier de l'Avent en bois (ouvre le calendrier) */}
       <g className="ki-advent" onClick={onAdvent} role="button" aria-label="Calendrier de l&apos;Avent">
         <ellipse cx="845" cy="340" rx="58" ry="4" fill="rgba(0,0,0,0.25)" />
         {/* toit enneigé */}
@@ -533,11 +589,6 @@ function Shelves({ onAdvent }: { onAdvent: () => void }) {
           );
         })}
         <rect x="786" y="248" width="124" height="96" fill="transparent" />
-      </g>
-      <g>
-        <circle cx={948} cy={316} r={22} fill="#f4f8ff" stroke="#c0161f" strokeWidth="3" />
-        <circle cx={948} cy={316} r={13} fill="none" stroke="#1f6b45" strokeWidth="2" strokeDasharray="4 3" />
-        <path d="M948 307 v18 M940 311 l16 9 M956 311 l-16 9" stroke="#4fa3d1" strokeWidth="1.6" />
       </g>
     </g>
   );
@@ -693,12 +744,23 @@ export default function KitchenInterior({
         }
       >
         <defs>
-          <pattern id="ki-wall" width="60" height="60" patternUnits="userSpaceOnUse">
-            <rect width="60" height="60" fill="#f1e2c0" />
-            <path d="M30 22 l-6 -4 m6 4 l6 -4 m-6 4 v-7" stroke="#8fb58a" strokeWidth="1.6" strokeLinecap="round" />
-            <circle cx="29" cy="24" r="1.8" fill="#d76a6a" />
-            <circle cx="0" cy="52" r="1.2" fill="#e0c89a" />
-            <circle cx="60" cy="52" r="1.2" fill="#e0c89a" />
+          {/* papier peint : rayures crème ton sur ton + petites fleurs fanées en quinconce */}
+          <pattern id="ki-wall" width="56" height="112" patternUnits="userSpaceOnUse">
+            <rect width="56" height="112" fill="#f1e2c0" />
+            <rect x="28" width="28" height="112" fill="#ead8b0" />
+            <path d="M28.5 0 V112 M55.5 0 V112" stroke="rgba(150,110,60,0.14)" strokeWidth="1" />
+            {[
+              [14, 28],
+              [42, 84],
+            ].map(([fx, fy], k) => (
+              <g key={k} transform={`translate(${fx} ${fy})`}>
+                <path d="M0 4 q-5 3 -7 9 M0 4 q5 3 7 9" stroke="rgba(110,145,105,0.4)" strokeWidth="1.2" fill="none" strokeLinecap="round" />
+                {[0, 90, 180, 270].map((a) => (
+                  <ellipse key={a} cx="0" cy="-3" rx="2.2" ry="3.2" fill="rgba(185,95,85,0.32)" transform={`rotate(${a})`} />
+                ))}
+                <circle r="1.4" fill="rgba(200,150,70,0.55)" />
+              </g>
+            ))}
           </pattern>
           <pattern id="ki-tiles" width="24" height="12" patternUnits="userSpaceOnUse">
             <rect width="24" height="12" fill="#f7f4ee" />
