@@ -45,12 +45,25 @@ export async function POST(req: Request) {
     const games = Array.isArray(body.discoveredGames)
       ? body.discoveredGames.filter((g: unknown): g is string => typeof g === "string" && GAMES.includes(g))
       : [];
+    const discovered = [...new Set([...me.discoveredGames, ...games])];
+    const clueFound = me.clueFound || body.clueFound === true;
+    // dates de découverte : posées seulement au passage « pas trouvé → trouvé » (une découverte
+    // antérieure à l'enregistrement des dates reste sans date plutôt qu'avec une date fausse)
+    const now = new Date();
+    const found = (g: string) => discovered.includes(g) && !me.discoveredGames.includes(g);
+    const dates = {
+      ...(me.firstSeenAt ? {} : { firstSeenAt: now }),
+      ...(clueFound && !me.clueFound ? { clueFoundAt: now } : {}),
+      ...(found("traineau") ? { traineauFoundAt: now } : {}),
+      ...(found("boules") ? { boulesFoundAt: now } : {}),
+    };
     const updated = await prisma.participant.update({
       where: { id: me.id },
       data: {
         openedDays: [...new Set([...me.openedDays, ...days])].sort((a, b) => a - b),
-        discoveredGames: [...new Set([...me.discoveredGames, ...games])],
-        clueFound: me.clueFound || body.clueFound === true,
+        discoveredGames: discovered,
+        clueFound,
+        ...dates,
       },
     });
     return NextResponse.json({ me: publicMe(updated) });

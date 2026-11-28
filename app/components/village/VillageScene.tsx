@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { rng } from "@/lib/rng";
 import { playEffect } from "@/lib/sound";
+import SecretStats from "./SecretStats";
 import { ElfShape } from "../games/Elf";
 import OldTree, { OLD_TREE_BOX } from "./OldTree";
 import SleighShape from "./SleighShape";
@@ -40,6 +41,7 @@ function House({
   onHit,
   onDoor,
   doorOpen,
+  onSecretDoor,
 }: (typeof HOUSES)[number] & {
   i: number;
   /** [fenêtre gauche, fenêtre droite] allumées ? (absent = allumées par défaut) */
@@ -49,6 +51,8 @@ function House({
   onDoor?: (e: React.MouseEvent) => void;
   /** lumière chaude sous la porte : on peut entrer */
   doorOpen?: boolean;
+  /** porte secrète (aucun indice visuel, pas de pointeur) */
+  onSecretDoor?: (e: React.MouseEvent) => void;
 }) {
   const ch = chimneyOf({ x, w, h });
   const top = G - h;
@@ -108,6 +112,9 @@ function House({
           onClick={onDoor}
         />
       )}
+      {onSecretDoor && (
+        <rect x={x + w * 0.5 - 18} y={G - h * 0.42 - 8} width={36} height={h * 0.42 + 10} fill="transparent" onClick={onSecretDoor} />
+      )}
     </g>
   );
 }
@@ -137,6 +144,8 @@ function FlyingSleigh() {
 const MY_HOUSE = 2;
 // 2e maison (à droite du sapin) : la cuisine de Noël, ouverte à tous.
 const KITCHEN_HOUSE = 3;
+// Maison tout à droite : trois tapes rapides sur sa porte ouvrent les statistiques cachées
+const STATS_HOUSE = HOUSES.length - 1;
 // Étoile du sapin (centre de rotation)
 const STAR = { cx: 500, cy: 530 };
 
@@ -344,6 +353,21 @@ export default function VillageScene({
     if (packed >= SNOW_TO_PACK) return;
     e.stopPropagation();
     onEnterKitchen?.();
+  };
+
+  // Porte de la maison tout à droite : 3 tapes en moins de 1,5 s → statistiques des secrets.
+  // Avec une boule prête, le clic remonte à la maison (la boule part sur la façade).
+  const [statsOpen, setStatsOpen] = useState(false);
+  const secretTaps = useRef<number[]>([]);
+  const touchSecretDoor = (e: React.MouseEvent) => {
+    if (packed >= SNOW_TO_PACK) return;
+    e.stopPropagation();
+    const now = Date.now();
+    secretTaps.current = [...secretTaps.current.filter((t) => now - t < 1500), now];
+    if (secretTaps.current.length >= 3) {
+      secretTaps.current = [];
+      setStatsOpen(true);
+    }
   };
 
   // Sapin : une boule prête y laisse sa marque.
@@ -578,6 +602,7 @@ export default function VillageScene({
               i={i}
               onHit={hitHouse}
               onDoor={i === MY_HOUSE ? touchDoor : i === KITCHEN_HOUSE ? touchKitchenDoor : undefined}
+              onSecretDoor={i === STATS_HOUSE ? touchSecretDoor : undefined}
               doorOpen={(i === MY_HOUSE && canEnter) || i === KITCHEN_HOUSE}
               lights={
                 i === MY_HOUSE ? [discovered.includes("traineau"), discovered.includes("boules")] : undefined
@@ -813,6 +838,8 @@ export default function VillageScene({
           </span>
         </button>
       )}
+
+      {statsOpen && <SecretStats onClose={() => setStatsOpen(false)} />}
 
       <div className="vl-snow" aria-hidden>
         {flakes.map((f, k) => (

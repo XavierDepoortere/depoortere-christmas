@@ -46,7 +46,7 @@ export async function POST(req: Request) {
 
     const me = await prisma.participant.update({
       where: { id: participant.id },
-      data: { failedLogins: 0, lockedUntil: null },
+      data: { failedLogins: 0, lockedUntil: null, ...(participant.firstSeenAt ? {} : { firstSeenAt: new Date() }) },
     });
     await createSession(me.id);
     return NextResponse.json({ me: publicMe(me) });

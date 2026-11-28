@@ -34,6 +34,13 @@ model Participant {
   discoveredGames String[] @default([])
   clueFound       Boolean  @default(false)
 
+  // Dates (statistiques de temps) : 1re connexion, puis 1re fois où le serveur apprend
+  // chaque découverte (pour un invité qui se connecte après coup : date de sa connexion)
+  firstSeenAt     DateTime?
+  clueFoundAt     DateTime?
+  traineauFoundAt DateTime?
+  boulesFoundAt   DateTime?
+
   // Relations
   drawsMade     Draw[] @relation("Drawer")
   drawsReceived Draw[] @relation("Drawn")
