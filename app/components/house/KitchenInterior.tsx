@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { rng } from "@/lib/rng";
+import { playEffect, useAmbience } from "@/lib/sound";
 import RoomViewport from "./RoomViewport";
 import AdventCalendar from "../advent/AdventCalendar";
 import KitchenGifts from "./KitchenGifts";
@@ -9,7 +10,7 @@ import KitchenCloseup, { GIFT_LIST, capName, ideasOf, type GiftIdeaRow, type Sav
 import { READY_GIFT_DAYS, readOpenedDays } from "../advent/gifts";
 
 // Cuisine de Noël (2e maison, à droite du sapin), repère x∈[-100, 1100] × y∈[0, 800].
-//   casseroles + fenêtre + plan de travail (pain d'épices) | cuisinière (four, marmite) | horloge, étagères, table (bûche)
+//   casseroles + fenêtre + plan de travail (radio) | cuisinière (four, marmite) | horloge, étagères, table
 const VIEW_X0 = -100;
 const VIEW_W = 1650; // élargie à droite pour le sapin (x jusqu'à 1550)
 // arrêts des flèches sur mobile : gauche (buffet) · centre (gazinière) · droite (table) · tout à droite (sapin)
@@ -164,12 +165,50 @@ function Window() {
         d={`M${X + W / 2} ${mid + 7} H${X + W - 5} V${mid + 68} Q ${X + W * 0.83} ${mid + 78} ${X + W * 0.71} ${mid + 68} Q ${X + W * 0.6} ${mid + 78} ${X + W / 2} ${mid + 68}Z`}
         fill="url(#ki-gingham)"
       />
-      {/* rebord + petit pot de houx */}
+      {/* rebord + étoile de Noël dans son pot en terre cuite */}
       <rect x={X - 12} y={Y + H - 2} width={W + 24} height="12" rx="3" fill="#e9dcc0" />
-      <path d={`M${X + W / 2 - 13} ${Y + H - 2} h26 l-3 -18 h-20z`} fill="#c0161f" />
-      <path d={`M${X + W / 2} ${Y + H - 20} l-9 -9 m9 9 l9 -10 m-9 10 v-13`} stroke="#1f6b45" strokeWidth="3" strokeLinecap="round" />
-      <circle cx={X + W / 2 - 2} cy={Y + H - 31} r="2.8" fill="#d01c2a" />
-      <circle cx={X + W / 2 + 3} cy={Y + H - 29} r="2.8" fill="#d01c2a" />
+      <rect x={X - 12} y={Y + H - 2} width={W + 24} height="2.5" rx="1.2" fill="#f8f0de" />
+      <rect x={X - 12} y={Y + H + 7} width={W + 24} height="3" rx="1.5" fill="rgba(0,0,0,0.12)" />
+      <Poinsettia cx={X + W / 2} base={Y + H - 2} />
+    </g>
+  );
+}
+
+// étoile de Noël (poinsettia) en pot de terre cuite, posée en (cx, base)
+const BRACT = "M0 0 Q5.5 -6 1.2 -15 Q0 -17 -1.2 -15 Q-5.5 -6 0 0Z";
+function Poinsettia({ cx, base }: { cx: number; base: number }) {
+  const top = base - 22; // haut du pot
+  return (
+    <g>
+      <ellipse cx={cx + 3} cy={base} rx="20" ry="2.5" fill="rgba(0,0,0,0.18)" />
+      {/* pot évasé, bord roulé, ruban doré */}
+      <path d={`M${cx - 14} ${top + 6} h28 l-3.5 16 h-21z`} fill="#c06a3c" />
+      <path d={`M${cx + 6} ${top + 6} h8 l-3.5 16 h-6z`} fill="#9c4f2a" />
+      <path d={`M${cx - 11} ${top + 9} l2.5 12`} stroke="#e08a5a" strokeWidth="2" strokeLinecap="round" opacity="0.7" />
+      <rect x={cx - 17} y={top} width="34" height="7" rx="2" fill="#d27a48" />
+      <rect x={cx - 17} y={top} width="34" height="2" rx="1" fill="#e8a070" />
+      <rect x={cx - 13.5} y={top + 12} width="27" height="3" fill="#e0b04a" />
+      <path d={`M${cx} ${top + 13.5} q-6 -5 -7 0 q1 4 7 0z M${cx} ${top + 13.5} q6 -5 7 0 q-1 4 -7 0z`} fill="#f0c860" stroke="#b08424" strokeWidth="0.6" />
+      {/* feuilles vertes derrière */}
+      {[-118, -62, 62, 118, 180].map((a) => (
+        <path key={a} d={BRACT} fill="#2a6b3a" transform={`translate(${cx} ${top - 8}) rotate(${a}) scale(0.95 1.05)`} />
+      ))}
+      {/* bractées rouges (deux couronnes) */}
+      {[-150, -90, -30, 30, 90, 150, 210].map((a) => (
+        <path key={a} d={BRACT} fill="#b5121c" transform={`translate(${cx} ${top - 8}) rotate(${a}) scale(1.05)`} />
+      ))}
+      {[-120, -60, 0, 60, 120, 180].map((a) => (
+        <g key={a} transform={`translate(${cx} ${top - 8}) rotate(${a}) scale(0.72)`}>
+          <path d={BRACT} fill="#e02a36" />
+          <path d="M0 -1 V-13" stroke="#8e0f17" strokeWidth="0.8" />
+        </g>
+      ))}
+      {/* cœur doré */}
+      {[
+        [-1.6, -1], [1.6, -1.2], [0, 1.4], [-0.4, -2.6], [2.4, 1.2], [-2.4, 1],
+      ].map(([dx, dy], k) => (
+        <circle key={k} cx={cx + dx} cy={top - 8 + dy} r="1.1" fill={k % 2 ? "#ffd166" : "#9bc53d"} />
+      ))}
     </g>
   );
 }
@@ -249,6 +288,77 @@ function CopperPans() {
   );
 }
 
+// Poste de radio vintage sur le plan de travail (à la place du rouleau à pâtisserie) :
+// éteinte au départ ; un clic l'allume (« Jingle Bells » en boucle) ou l'éteint.
+function Radio() {
+  const [on, setOn] = useState(false); // éteinte en entrant : on l'allume d'un clic
+  useAmbience("radio", on);
+  const toggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    playEffect("interrupteur", !on);
+    setOn(!on);
+  };
+  return (
+    <g className="ki-radio" onClick={toggle} role="button" aria-label={on ? "Éteindre la radio" : "Allumer la radio"}>
+      <defs>
+        <linearGradient id="ki-radiowood" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#5a2e12" />
+          <stop offset="0.3" stopColor="#9a5a2a" />
+          <stop offset="0.65" stopColor="#7a4420" />
+          <stop offset="1" stopColor="#4a240c" />
+        </linearGradient>
+        <radialGradient id="ki-radiodial" cx="0.5" cy="0.5" r="0.7">
+          <stop offset="0" stopColor="#fff3c2" />
+          <stop offset="1" stopColor="#f0a83a" />
+        </radialGradient>
+        <pattern id="ki-radiogrille" width="4" height="4" patternUnits="userSpaceOnUse">
+          <rect width="4" height="4" fill="#e9d8b4" />
+          <path d="M0 2 H4 M2 0 V4" stroke="#c9b48a" strokeWidth="0.7" />
+        </pattern>
+      </defs>
+      <ellipse cx="205" cy="513" rx="46" ry="3" fill="rgba(0,0,0,0.25)" />
+      {/* pieds */}
+      <rect x="170" y="506" width="10" height="6" rx="2" fill="#3a1c08" />
+      <rect x="230" y="506" width="10" height="6" rx="2" fill="#3a1c08" />
+      {/* caisse arrondie en bois verni */}
+      <path d="M163 508 V480 Q163 452 205 452 Q247 452 247 480 V508Z" fill="url(#ki-radiowood)" />
+      <path d="M168 506 V481 Q168 457 205 457 Q242 457 242 481 V506Z" fill="none" stroke="#c48a52" strokeWidth="1.4" />
+      <path d="M172 470 Q182 459 200 458" stroke="rgba(255,230,190,0.45)" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+      {/* haut-parleur : toile tressée derrière des lames dorées */}
+      <rect x="172" y="466" width="40" height="36" rx="7" fill="url(#ki-radiogrille)" stroke="#5a2e12" strokeWidth="1.5" />
+      {[480, 487, 494].map((y) => (
+        <rect key={y} x="174" y={y - 1} width="36" height="2.2" rx="1" fill="#d8a84a" />
+      ))}
+      {/* cadran (s'allume avec la radio), aiguille, boutons */}
+      <rect x="217" y="467" width="23" height="15" rx="3" fill={on ? "url(#ki-radiodial)" : "#8a7a5a"} stroke="#d8a84a" strokeWidth="1.2" />
+      {[220, 224, 228, 232, 236].map((x) => (
+        <path key={x} d={`M${x} 469 v3`} stroke="#5a3a10" strokeWidth="0.7" />
+      ))}
+      <path d="M229 468.5 V480.5" stroke="#c0161f" strokeWidth="1.2" />
+      {on && <rect x="214" y="464" width="29" height="21" rx="5" fill="#ffcf6e" opacity="0.18" className="ki-radioglow" />}
+      {[221, 236].map((x) => (
+        <g key={x}>
+          <circle cx={x} cy="494" r="5.2" fill="#3a1c08" />
+          <circle cx={x} cy="494" r="3.8" fill="#e9d8b4" />
+          <path d={`M${x} 494 V490.6`} stroke="#5a3a10" strokeWidth="1.1" strokeLinecap="round" />
+        </g>
+      ))}
+      <rect x="219" y="501" width="19" height="3" rx="1.5" fill="#d8a84a" />
+      {/* brin de houx posé sur le dessus */}
+      <path d="M226 455 q-9 -7 -14 -2 q6 5 14 2z M226 455 q5 -10 12 -8 q-3 8 -12 8z" fill="#1f6b45" />
+      <circle cx="225" cy="454" r="2.2" fill="#d01c2a" />
+      <circle cx="228.5" cy="456" r="2.2" fill="#d01c2a" />
+      {/* notes de musique qui s'envolent */}
+      {on &&
+        ["♪", "♫", "♪"].map((n, k) => (
+          <text key={k} x={182 + k * 14} y="452" fontSize={12 + (k % 2) * 3} fill="#5a2e12" className="ki-note" style={{ animationDelay: `${k * 1.2}s` }}>
+            {n}
+          </text>
+        ))}
+    </g>
+  );
+}
+
 const COUNTER = { left: -80, right: 340, height: 2.4 };
 
 function Counter() {
@@ -287,26 +397,8 @@ function Counter() {
       <text x="-48" y="496" textAnchor="middle" fontSize="10" fontWeight="700" fill="#8a6440">
         FARINE
       </text>
-      {/* rouleau à pâtisserie */}
-      <rect x="160" y="500" width="70" height="12" rx="6" fill="#d8b07a" />
-      <rect x="148" y="503" width="14" height="6" rx="3" fill="#a87444" />
-      <rect x="228" y="503" width="14" height="6" rx="3" fill="#a87444" />
-      {/* maison en pain d'épices sur sa planche (à gauche, sous les casseroles) */}
-      <g transform="translate(58 514)">
-        <rect x="-64" y="-6" width="128" height="8" rx="3" fill="#a87444" />
-        <rect x="-44" y="-56" width="88" height="50" fill="#b8733a" />
-        <path d="M-52 -54 L0 -96 L52 -54Z" fill="#8f5527" />
-        <path d="M-52 -54 L0 -96 L52 -54" stroke="#fff" strokeWidth="5" fill="none" strokeLinejoin="round" strokeLinecap="round" />
-        <path d="M-46 -60 q6 6 12 0 q6 6 12 0 q6 6 12 0 q6 6 12 0 q6 6 12 0 q6 6 12 0 q6 6 12 0 q6 6 12 0" stroke="#fff" strokeWidth="2.5" fill="none" />
-        <rect x="-10" y="-34" width="20" height="28" rx="10" fill="#6b3d1a" />
-        <rect x="-34" y="-46" width="16" height="14" fill="#ffd166" stroke="#fff" strokeWidth="2" />
-        <rect x="18" y="-46" width="16" height="14" fill="#ffd166" stroke="#fff" strokeWidth="2" />
-        {[-36, -20, 20, 36].map((bx, k) => (
-          <circle key={k} cx={bx} cy={-14} r={3.2} fill={["#c0161f", "#1f6b45", "#4fc3f7", "#ffd166"][k]} />
-        ))}
-        <circle cx="0" cy="-74" r="5" fill="#c0161f" />
-        <path d="M-60 -2 l6 -10 l6 10z M48 -2 l6 -12 l6 12z" fill="#1f6b45" />
-      </g>
+      <Radio />
+      {/* (la maison en pain d'épices, sous les casseroles, arrive avec la case 21) */}
     </g>
   );
 }
@@ -331,12 +423,26 @@ function HoodNote({ ideas, onOpen }: { ideas: GiftIdeaRow[]; onOpen: () => void 
           <path key={k} d={`M468 ${215 + k * 9} H532`} stroke="#9cb8d8" strokeWidth="0.6" />
         ))}
         <path d="M476 196 V277" stroke="#e08a90" strokeWidth="0.8" />
-        <text x="500" y="209" textAnchor="middle" fontSize="8.5" fill="#c0161f" fontFamily="'Segoe Print','Bradley Hand','Comic Sans MS',cursive" fontWeight="700">
+        <text x="500" y="209" textAnchor="middle" fontSize="7.4" fill="#c0161f" fontFamily="'Segoe Print','Bradley Hand','Comic Sans MS',cursive" fontWeight="700">
           Idées cadeaux
         </text>
+        {/* le texte ne sort jamais de la feuille : les lignes longues sont resserrées pour
+            tenir dans la largeur (x 479 → 530), et tout est coupé au bord de la feuille */}
+        <clipPath id="ki-note-clip">
+          <rect x="477" y="196" width="54" height="81" />
+        </clipPath>
         {lines.length
           ? lines.map((s, k) => (
-              <text key={k} x="479" y={213.5 + k * 9} fontSize="4.6" fill="#24345f" fontFamily="'Segoe Print','Bradley Hand','Comic Sans MS',cursive">
+              <text
+                key={k}
+                x="479"
+                y={213.5 + k * 9}
+                fontSize="4.6"
+                fill="#24345f"
+                fontFamily="'Segoe Print','Bradley Hand','Comic Sans MS',cursive"
+                clipPath="url(#ki-note-clip)"
+                {...(s.length >= 17 ? { textLength: 51, lengthAdjust: "spacingAndGlyphs" } : {})}
+              >
                 {s}
               </text>
             ))
@@ -494,54 +600,208 @@ function Stove({ ideas, onOpenList }: { ideas: GiftIdeaRow[]; onOpenList: () => 
       <rect x={fBL.x + 8} y={fBL.y} width="16" height="8" fill="#1a1a1a" />
       <rect x={fBR.x - 24} y={fBR.y} width="16" height="8" fill="#1a1a1a" />
 
-      {/* marmite de chocolat chaud, posée sur le dessus */}
+      {/* marmite en fonte émaillée, pleine de chocolat chaud, posée sur le dessus */}
       <g transform={`translate(0 ${topY - 420})`}>
-        <rect x="430" y="386" width="80" height="34" rx="6" fill="#a83224" />
-        <rect x="424" y="382" width="92" height="8" rx="4" fill="#c0402e" />
-        <path d="M424 396 h-10 M516 396 h10" stroke="#7a2418" strokeWidth="5" strokeLinecap="round" />
-        <ellipse cx="470" cy="384" rx="40" ry="5" fill="#5a2e14" />
-        <path d="M488 384 l20 -44" stroke="#c49a6c" strokeWidth="4" strokeLinecap="round" />
+        <defs>
+          <linearGradient id="ki-enamel" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#6e170f" />
+            <stop offset="0.28" stopColor="#d4472f" />
+            <stop offset="0.55" stopColor="#b2321f" />
+            <stop offset="1" stopColor="#5e130c" />
+          </linearGradient>
+          <radialGradient id="ki-choco" cx="0.4" cy="0.4" r="0.7">
+            <stop offset="0" stopColor="#8a4a22" />
+            <stop offset="1" stopColor="#4a240f" />
+          </radialGradient>
+        </defs>
+        <ellipse cx="470" cy="421" rx="44" ry="3.5" fill="rgba(0,0,0,0.45)" />
+        {/* anses en boucle */}
+        <path d="M430 392 q-15 -1 -15 7 q0 7 15 6" stroke="#5e130c" strokeWidth="4.5" fill="none" strokeLinecap="round" />
+        <path d="M510 392 q15 -1 15 7 q0 7 -15 6" stroke="#5e130c" strokeWidth="4.5" fill="none" strokeLinecap="round" />
+        {/* cuve bombée */}
+        <path d="M428 388 H512 V406 Q512 420 498 420 H442 Q428 420 428 406Z" fill="url(#ki-enamel)" />
+        <path d="M430 414 Q470 424 510 414" stroke="rgba(0,0,0,0.25)" strokeWidth="2" fill="none" />
+        {/* frise de points crème */}
+        <path d="M434 400 H506" stroke="#f4e6c8" strokeWidth="2.6" strokeDasharray="0.1 7" strokeLinecap="round" />
+        <path d="M434 395 H506 M434 405 H506" stroke="rgba(244,230,200,0.55)" strokeWidth="0.9" />
+        <path d="M440 392 V412" stroke="#ff9a80" strokeWidth="3" strokeLinecap="round" opacity="0.45" />
+        {/* bord roulé + chocolat, guimauves, louche */}
+        <ellipse cx="470" cy="386" rx="46" ry="6.5" fill="#c0402e" />
+        <ellipse cx="470" cy="385" rx="42" ry="4.6" fill="#7a1c14" />
+        <ellipse cx="470" cy="385.6" rx="40" ry="4" fill="url(#ki-choco)" />
+        <path d="M450 385 q10 -2 20 0 q8 2 16 0" stroke="rgba(255,220,180,0.3)" strokeWidth="1" fill="none" />
+        <rect x="452" y="381.5" width="7" height="5" rx="2" fill="#fbfbfb" transform="rotate(-12 455 384)" />
+        <rect x="474" y="382.5" width="6.5" height="4.5" rx="2" fill="#ffd1dc" transform="rotate(10 477 385)" />
+        <path d="M424 384 Q470 376 516 384" stroke="#ef6a52" strokeWidth="1.2" fill="none" opacity="0.8" />
+        <path d="M492 386 l18 -42" stroke="#8a5f38" strokeWidth="5" strokeLinecap="round" />
+        <path d="M492 386 l18 -42" stroke="#d8b07a" strokeWidth="3" strokeLinecap="round" />
+        <circle cx="508.8" cy="347" r="1.3" fill="#5e4630" />
         <Steam x={462} y={376} />
       </g>
-      {/* bouilloire */}
+      {/* bouilloire émaillée crème à liseré rouge, sifflet sur le bec */}
       <g transform={`translate(0 ${topY - 420})`}>
-        <path d="M540 420 q-4 -34 22 -38 q26 4 22 38z" fill="#c0161f" />
-        <path d="M584 404 q14 -4 18 -16" stroke="#c0161f" strokeWidth="5" fill="none" strokeLinecap="round" />
-        <path d="M546 388 q16 -22 32 0" stroke="#2a1a10" strokeWidth="3" fill="none" />
-        <circle cx="562" cy="382" r="4" fill="#2a1a10" />
-        <path d="M552 400 h20" stroke="#ffd166" strokeWidth="2" />
-        <Steam x={604} y={384} scale={0.6} delay={0.4} />
+        <defs>
+          <radialGradient id="ki-kettle" cx="0.35" cy="0.35" r="0.75">
+            <stop offset="0" stopColor="#fffaf0" />
+            <stop offset="0.6" stopColor="#efe2c4" />
+            <stop offset="1" stopColor="#bba67a" />
+          </radialGradient>
+        </defs>
+        <ellipse cx="563" cy="421" rx="26" ry="3" fill="rgba(0,0,0,0.45)" />
+        {/* bec + sifflet */}
+        <path d="M580 404 Q594 402 598 386" stroke="#bba67a" strokeWidth="8" fill="none" strokeLinecap="round" />
+        <path d="M580 404 Q594 402 598 386" stroke="#efe2c4" strokeWidth="5.5" fill="none" strokeLinecap="round" />
+        <rect x="594" y="380" width="8" height="6" rx="2" fill="#c0161f" transform="rotate(-25 598 383)" />
+        {/* anse arquée avec poignée en bois */}
+        <path d="M546 390 Q546 362 563 362 Q580 362 580 390" stroke="#2a1a10" strokeWidth="3" fill="none" />
+        <path d="M552 368 Q563 360 574 368" stroke="#8a5f38" strokeWidth="6" fill="none" strokeLinecap="round" />
+        <path d="M554 366 Q563 361 572 366" stroke="#c49a6c" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        {/* corps ventru */}
+        <path d="M540 420 Q534 394 552 386 H574 Q592 394 586 420Z" fill="url(#ki-kettle)" />
+        <path d="M540 416 H586" stroke="#c0161f" strokeWidth="3" />
+        <path d="M549 390 H577" stroke="#c0161f" strokeWidth="2" />
+        {/* couvercle + bouton */}
+        <path d="M551 387 Q563 376 575 387Z" fill="#efe2c4" stroke="#bba67a" strokeWidth="1" />
+        <circle cx="563" cy="378" r="3.4" fill="#c0161f" />
+        <circle cx="562" cy="377" r="1" fill="#ff8a8a" />
+        {/* brin de houx peint */}
+        <path d="M563 404 q-7 -6 -11 -1 q5 4 11 1z M563 404 q7 -6 11 -1 q-5 4 -11 1z" fill="#2a8a5a" />
+        <circle cx="561.5" cy="404.5" r="1.8" fill="#d01c2a" />
+        <circle cx="565" cy="405.5" r="1.8" fill="#d01c2a" />
+        <path d="M545 396 Q542 406 544 414" stroke="#fff" strokeWidth="2.5" fill="none" strokeLinecap="round" opacity="0.8" />
+        <Steam x={601} y={376} scale={0.6} delay={0.4} />
       </g>
     </g>
   );
 }
 
+// Horloge murale à balancier (régulateur) : les aiguilles donnent l'heure réelle
+const CLOCK = { cx: 680, cy: 212, r: 21 };
 function Clock() {
+  useAmbience("tictac"); // tic-tac discret, au rythme du balancier
+  // 10 h 10 au rendu serveur, puis l'heure de l'appareil (mise à jour chaque minute)
+  const [now, setNow] = useState<{ h: number; m: number }>({ h: 10, m: 10 });
+  useEffect(() => {
+    const tick = () => {
+      const d = new Date();
+      setNow({ h: d.getHours() % 12, m: d.getMinutes() });
+    };
+    tick();
+    const id = setInterval(tick, 30_000);
+    return () => clearInterval(id);
+  }, []);
+  const { cx, cy, r } = CLOCK;
+  const hourA = ((now.h + now.m / 60) / 12) * 360;
+  const minA = (now.m / 60) * 360;
   return (
     <g>
-      <rect x="652" y="170" width="56" height="170" rx="8" fill="#6b3d1a" />
-      <path d="M648 176 Q 680 140 712 176Z" fill="#7d4a22" />
-      <circle cx="680" cy="210" r="22" fill="#f4ead6" stroke="#c99532" strokeWidth="3" />
-      {[0, 1, 2, 3].map((k) => (
-        <circle key={k} cx={680 + 16 * Math.cos((k * Math.PI) / 2)} cy={210 + 16 * Math.sin((k * Math.PI) / 2)} r="1.6" fill="#3a2a20" />
+      <defs>
+        <linearGradient id="ki-clockwood" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#4a2610" />
+          <stop offset="0.3" stopColor="#8a5228" />
+          <stop offset="0.6" stopColor="#6b3d1a" />
+          <stop offset="1" stopColor="#3e200c" />
+        </linearGradient>
+        <radialGradient id="ki-clockface" cx="0.45" cy="0.4" r="0.65">
+          <stop offset="0" stopColor="#fffaf0" />
+          <stop offset="1" stopColor="#eadcbc" />
+        </radialGradient>
+        <radialGradient id="ki-bob" cx="0.35" cy="0.35" r="0.7">
+          <stop offset="0" stopColor="#fff3c8" />
+          <stop offset="0.45" stopColor="#e0b04a" />
+          <stop offset="1" stopColor="#8a6520" />
+        </radialGradient>
+        <clipPath id="ki-clockcase">
+          <path d="M666 334 V266 a14 14 0 0 1 28 0 V334Z" />
+        </clipPath>
+      </defs>
+      {/* ombre sur le mur */}
+      <rect x="658" y="180" width="56" height="170" rx="6" fill="rgba(60,35,10,0.18)" />
+
+      {/* fronton sculpté + épis */}
+      <path d="M648 182 Q652 160 666 158 Q672 142 680 140 Q688 142 694 158 Q708 160 712 182Z" fill="url(#ki-clockwood)" />
+      <path d="M656 178 Q662 164 672 164 Q676 152 680 150 Q684 152 688 164 Q698 164 704 178" stroke="#c99532" strokeWidth="1.4" fill="none" />
+      <circle cx="680" cy="136" r="4" fill="url(#ki-brass)" />
+      <path d="M680 132 V126" stroke="#c99532" strokeWidth="2" strokeLinecap="round" />
+      {[650, 710].map((x) => (
+        <g key={x}>
+          <rect x={x - 3} y="174" width="6" height="8" fill="#5a3014" />
+          <circle cx={x} cy="172" r="3" fill="url(#ki-brass)" />
+        </g>
       ))}
-      <path d="M680 210 L680 196 M680 210 L690 214" stroke="#3a2a20" strokeWidth="2.4" strokeLinecap="round" />
-      <rect x="664" y="244" width="32" height="88" rx="4" fill="#3a2010" />
-      <clipPath id="ki-clockcase">
-        <rect x="666" y="246" width="28" height="84" rx="3" />
-      </clipPath>
+
+      {/* caisse */}
+      <rect x="652" y="182" width="56" height="156" rx="4" fill="url(#ki-clockwood)" />
+      <rect x="648" y="180" width="64" height="6" rx="2" fill="#7d4a22" />
+      <path d="M649 181 H711" stroke="#a8703c" strokeWidth="1" />
+      <path d="M656 190 V332 M704 190 V332" stroke="rgba(255,220,170,0.18)" strokeWidth="1.5" />
+
+      {/* cadran : lunette en laiton, chiffres romains */}
+      <circle cx={cx} cy={cy} r={r + 4} fill="url(#ki-brass)" />
+      <circle cx={cx} cy={cy} r={r + 1} fill="#7d5a1c" />
+      <circle cx={cx} cy={cy} r={r} fill="url(#ki-clockface)" />
+      <circle cx={cx} cy={cy} r={r - 4} fill="none" stroke="rgba(60,40,20,0.35)" strokeWidth="0.6" />
+      {Array.from({ length: 12 }, (_, k) => {
+        const a = (k / 12) * Math.PI * 2;
+        const long = k % 3 === 0;
+        return (
+          <path
+            key={k}
+            d={`M${cx + Math.sin(a) * (r - 1.5)} ${cy - Math.cos(a) * (r - 1.5)} L${cx + Math.sin(a) * (r - (long ? 5 : 3.5))} ${cy - Math.cos(a) * (r - (long ? 5 : 3.5))}`}
+            stroke="#3a2a20"
+            strokeWidth={long ? 1.6 : 0.9}
+          />
+        );
+      })}
+      {[
+        ["XII", 0, -12.5],
+        ["III", 12.5, 1.8],
+        ["VI", 0, 15.5],
+        ["IX", -12.5, 1.8],
+      ].map(([t, dx, dy]) => (
+        <text key={t as string} x={cx + (dx as number)} y={cy + (dy as number)} textAnchor="middle" fontSize="5" fontWeight="700" fill="#3a2a20" fontFamily="Georgia, serif">
+          {t}
+        </text>
+      ))}
+      <path d={`M${cx} ${cy + 2} V${cy - 10}`} stroke="#2a1a10" strokeWidth="2.4" strokeLinecap="round" transform={`rotate(${hourA} ${cx} ${cy})`} />
+      <path d={`M${cx} ${cy + 3} V${cy - 16}`} stroke="#2a1a10" strokeWidth="1.4" strokeLinecap="round" transform={`rotate(${minA} ${cx} ${cy})`} />
+      <circle cx={cx} cy={cy} r="2" fill="#c99532" />
+      <path d={`M${cx - 14} ${cy - 12} A19 19 0 0 1 ${cx - 2} ${cy - 18}`} stroke="#fff" strokeWidth="2" fill="none" opacity="0.6" strokeLinecap="round" />
+
+      {/* coffre du balancier : fond, poids sur chaînes, balancier */}
+      <path d="M664 336 V266 a16 16 0 0 1 32 0 V336Z" fill="#c99532" />
+      <path d="M666 334 V266 a14 14 0 0 1 28 0 V334Z" fill="#2a160a" />
       <g clipPath="url(#ki-clockcase)">
+        {[671, 689].map((x, k) => (
+          <g key={x}>
+            <path d={`M${x} 252 V${k ? 288 : 300}`} stroke="#c99532" strokeWidth="1.2" strokeDasharray="1.5 1" />
+            <rect x={x - 3} y={k ? 288 : 300} width="6" height="18" rx="2" fill="url(#ki-brass)" />
+          </g>
+        ))}
         <g className="ki-pendulum">
-          <path d="M680 246 V290" stroke="#c99532" strokeWidth="2" />
-          <circle cx="680" cy="296" r="7" fill="#e0b04a" />
-          <circle cx="678" cy="294" r="2" fill="#fff3c8" opacity="0.7" />
+          <path d="M680 254 V300" stroke="#c99532" strokeWidth="1.6" />
+          <path d="M676 262 Q680 272 684 262 M676 262 V286 M684 262 V286" stroke="#c99532" strokeWidth="1" fill="none" />
+          <circle cx="680" cy="308" r="9" fill="url(#ki-bob)" />
+          <circle cx="680" cy="308" r="5.5" fill="none" stroke="#8a6520" strokeWidth="0.8" />
         </g>
       </g>
-      {/* vitre du coffre */}
-      <rect x="666" y="246" width="28" height="84" rx="3" fill="rgba(255,255,255,0.08)" stroke="#c99532" strokeWidth="1.5" />
-      {/* brin de houx sur l'horloge */}
-      <path d="M668 166 l-10 -6 m10 6 l2 -11 m-2 11 l12 -4" stroke="#1f6b45" strokeWidth="4" strokeLinecap="round" />
-      <circle cx="670" cy="162" r="3" fill="#d01c2a" />
+      {/* vitre */}
+      <path d="M672 262 V328" stroke="#fff" strokeWidth="2" opacity="0.25" strokeLinecap="round" />
+      <circle cx="694" cy="300" r="1.6" fill="url(#ki-brass)" />
+
+      {/* socle + pendentif */}
+      <rect x="648" y="336" width="64" height="7" rx="2" fill="#7d4a22" />
+      <path d="M664 343 H696 Q690 352 680 360 Q670 352 664 343Z" fill="url(#ki-clockwood)" />
+      <circle cx="680" cy="361" r="2.6" fill="url(#ki-brass)" />
+
+      {/* brin de houx sur le fronton */}
+      <path d="M690 156 q10 -10 18 -4 q-8 10 -18 4z M690 156 q4 -14 14 -16 q0 12 -14 16z" fill="#1f6b45" />
+      <path d="M690 156 q-10 -10 -18 -4 q8 10 18 4z" fill="#2a8a5a" />
+      {[
+        [688, 154], [692, 157], [689, 159],
+      ].map(([x, y], k) => (
+        <circle key={k} cx={x} cy={y} r="2.6" fill="#d01c2a" />
+      ))}
     </g>
   );
 }
@@ -549,21 +809,41 @@ function Clock() {
 function Shelves({ onAdvent }: { onAdvent: () => void }) {
   return (
     <g>
+      {/* planches en chêne sur consoles chantournées, frise festonnée peinte en rouge */}
       {[250, 340].map((sy) => (
         <g key={sy}>
-          <rect x="760" y={sy} width="230" height="8" rx="2" fill="#a87444" />
-          <path d={`M772 ${sy + 8} l8 12 M978 ${sy + 8} l-8 12`} stroke="#7a5a3a" strokeWidth="4" />
+          {/* ombre portée sur le mur */}
+          <path d={`M760 ${sy + 10} H992 L986 ${sy + 18} H766Z`} fill="rgba(60,35,10,0.16)" />
+          {[778, 974].map((bx) => {
+            const s = bx < 870 ? -1 : 1; // la console s'ouvre vers l'extérieur
+            return (
+              <g key={bx}>
+                <path
+                  d={`M${bx} ${sy + 10} V${sy + 36} Q${bx + s * 2} ${sy + 28} ${bx + s * 8} ${sy + 26} Q${bx + s * 14} ${sy + 24} ${bx + s * 14} ${sy + 16} Q${bx + s * 14} ${sy + 10} ${bx + s * 20} ${sy + 10}Z`}
+                  fill="#8a5a32"
+                  stroke="#6b4426"
+                  strokeWidth="1.2"
+                />
+                <circle cx={bx + s * 8} cy={sy + 17} r="2.4" fill="#6b4426" />
+                <path d={`M${bx - s * 0.5} ${sy + 12} V${sy + 34}`} stroke="rgba(255,220,170,0.25)" strokeWidth="1.2" />
+              </g>
+            );
+          })}
+          {/* frise festonnée sous le chant */}
+          <path
+            d={`M758 ${sy + 9} H994 ${Array.from({ length: 13 }, (_, k) => `A9 4 0 0 1 ${994 - (k + 1) * (236 / 13)} ${sy + 9}`).join(" ")}Z`}
+            fill="#b3242f"
+          />
+          <path d={`M762 ${sy + 11.5} H990`} stroke="#f4e6c8" strokeWidth="1.4" strokeDasharray="0.1 18.15" strokeDashoffset="-9" strokeLinecap="round" />
+          {/* planche : dessus, chant avant, veinage */}
+          <rect x="756" y={sy - 1} width="240" height="4" rx="1.5" fill="#c99566" />
+          <rect x="756" y={sy + 2} width="240" height="8" rx="2" fill="#a87444" />
+          <path d={`M770 ${sy + 6} q40 -2 80 0 t90 0 M880 ${sy + 4.5} q30 -1.5 60 0`} stroke="rgba(90,55,25,0.35)" strokeWidth="0.9" fill="none" />
+          <path d={`M756 ${sy + 9.5} H996`} stroke="rgba(0,0,0,0.2)" strokeWidth="1" />
         </g>
       ))}
-      {/* étagère haute : bocal de sucres d'orge (le casse-noisette de la case 10 prend le milieu,
-          le Saint Nicolas de la case 6 la droite) */}
-      <g>
-        <rect x="780" y="196" width="40" height="54" rx="8" fill="rgba(220,240,255,0.35)" stroke="#dfefff" strokeWidth="2" />
-        <rect x="784" y="190" width="32" height="8" rx="3" fill="#c0161f" />
-        {[790, 800, 810].map((cx, k) => (
-          <path key={k} d={`M${cx} 246 V214 q0 -8 7 -8`} stroke="url(#ki-candycane)" strokeWidth="4" fill="none" strokeLinecap="round" />
-        ))}
-      </g>
+      {/* étagère haute : le pot de sucres d'orge (case 20) à gauche, le casse-noisette (case 10) au milieu,
+          le Saint Nicolas (case 6) à droite */}
       {/* étagère basse : calendrier de l'Avent en bois (ouvre le calendrier) */}
       <g className="ki-advent" onClick={onAdvent} role="button" aria-label="Calendrier de l&apos;Avent">
         <ellipse cx="845" cy="340" rx="58" ry="4" fill="rgba(0,0,0,0.25)" />
@@ -597,42 +877,61 @@ function Shelves({ onAdvent }: { onAdvent: () => void }) {
 function Table() {
   return (
     <g>
-      {/* dossiers des chaises derrière la table */}
-      {[770, 960].map((cx) => (
+      {/* dossiers des chaises à barreaux derrière la table (mêmes x que CHAIRS dans KitchenGifts) */}
+      {[778, 972].map((cx) => (
         <g key={cx}>
-          <rect x={cx - 26} y="470" width="52" height="96" rx="8" fill="#7a4a26" />
-          <rect x={cx - 18} y="480" width="36" height="40" rx="4" fill="#5a3418" />
-          <path d={`M${cx - 18} 500 h36`} stroke="#7a4a26" strokeWidth="4" />
+          <defs>
+            <linearGradient id={`ki-chair${cx}`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#5a3418" />
+              <stop offset="0.4" stopColor="#9a6234" />
+              <stop offset="1" stopColor="#5a3418" />
+            </linearGradient>
+          </defs>
+          {/* ombre sur le mur */}
+          <path d={`M${cx - 20} 472 H${cx + 34} V560 H${cx - 20}Z`} fill="rgba(60,35,10,0.12)" />
+          {/* barreaux tournés */}
+          {[-12, -4, 4, 12].map((dx) => (
+            <g key={dx}>
+              <rect x={cx + dx - 1.8} y="486" width="3.6" height="70" rx="1.8" fill="#7a4a26" />
+              <ellipse cx={cx + dx} cy="510" rx="2.8" ry="4" fill="#8a5a32" />
+              <path d={`M${cx + dx - 0.8} 488 V554`} stroke="rgba(255,220,170,0.3)" strokeWidth="0.8" />
+            </g>
+          ))}
+          {/* montants avec boules en haut */}
+          {[-24, 24].map((dx) => (
+            <g key={dx}>
+              <rect x={cx + dx - 4} y="466" width="8" height="92" rx="3" fill={`url(#ki-chair${cx})`} />
+              <ellipse cx={cx + dx} cy="500" rx="5" ry="3" fill="#7a4a26" />
+              <ellipse cx={cx + dx} cy="530" rx="5" ry="3" fill="#7a4a26" />
+              <circle cx={cx + dx} cy="462" r="5.5" fill="#8a5a32" />
+              <circle cx={cx + dx - 1.6} cy="460.4" r="1.8" fill="#c48a52" />
+            </g>
+          ))}
+          {/* traverse haute cintrée + cœur découpé, traverse basse */}
+          <path d={`M${cx - 22} 470 Q${cx} 462 ${cx + 22} 470 V486 Q${cx} 480 ${cx - 22} 486Z`} fill={`url(#ki-chair${cx})`} />
+          <path d={`M${cx - 20} 471 Q${cx} 464 ${cx + 20} 471`} stroke="rgba(255,220,170,0.35)" strokeWidth="1" fill="none" />
+          <path d={`M${cx} 479 q-4 -3 -4 -5.5 a2 2 0 0 1 4 0 a2 2 0 0 1 4 0 q0 2.5 -4 5.5z`} fill="#3a2010" />
+          <rect x={cx - 22} y="536" width="44" height="6" rx="2" fill={`url(#ki-chair${cx})`} />
         </g>
       ))}
-      <ellipse cx="870" cy="690" rx="170" ry="14" fill="rgba(0,0,0,0.25)" />
-      {/* nappe rouge à bord vichy */}
-      <path d="M720 560 H1020 L1032 640 H708Z" fill="#b3121f" />
-      <path d="M708 640 H1032 V656 H708Z" fill="url(#ki-gingham)" />
-      <rect x="720" y="554" width="300" height="10" rx="3" fill="#c81b2a" />
+      <ellipse cx="875" cy="690" rx="200" ry="14" fill="rgba(0,0,0,0.25)" />
+      {/* nappe rouge à bord vichy (table élargie : 700 → 1050) */}
+      <path d="M700 560 H1050 L1062 640 H688Z" fill="#b3121f" />
+      <path d="M760 562 L752 640 M875 562 V640 M990 562 L998 640" stroke="rgba(0,0,0,0.12)" strokeWidth="6" />
+      <path d="M688 640 H1062 V656 H688Z" fill="url(#ki-gingham)" />
+      <path d="M688 656 H1062" stroke="rgba(0,0,0,0.2)" strokeWidth="1.5" />
+      <rect x="700" y="554" width="350" height="10" rx="3" fill="#c81b2a" />
+      <path d="M702 555.5 H1048" stroke="#e8404c" strokeWidth="1" />
       {/* pieds de table */}
-      <rect x="732" y="656" width="14" height="36" fill="#5a3418" />
-      <rect x="994" y="656" width="14" height="36" fill="#5a3418" />
-      {/* bûche de Noël */}
-      <g>
-        <ellipse cx="870" cy="556" rx="70" ry="10" fill="#f4f8ff" />
-        <rect x="818" y="516" width="104" height="38" rx="18" fill="#5a2e14" />
-        <path d="M826 524 q20 6 40 0 t40 2 M824 540 q24 -6 48 0 t46 -2" stroke="#3e1f0c" strokeWidth="2.5" fill="none" />
-        <ellipse cx="920" cy="535" rx="11" ry="18" fill="#6b3d1a" />
-        <path d="M920 524 a7 9 0 1 1 -0.1 0 M920 530 a3 5 0 1 1 -0.1 0" stroke="#3e1f0c" strokeWidth="1.5" fill="none" />
-        <path d="M818 520 q10 -8 20 0 q10 -8 20 0 q10 -8 20 0 q10 -8 20 0 q10 -8 20 0" stroke="#fff" strokeWidth="4" fill="none" strokeLinecap="round" />
-        {/* houx + champignons meringue */}
-        <path d="M852 514 l-10 -6 m10 6 l4 -11 m-4 11 l11 -3" stroke="#1f6b45" strokeWidth="4" strokeLinecap="round" />
-        <circle cx="854" cy="510" r="3" fill="#d01c2a" />
-        <circle cx="859" cy="513" r="3" fill="#d01c2a" />
-        <path d="M886 516 a8 6 0 0 1 16 0z" fill="#f4f8ff" />
-        <rect x="892" y="514" width="4" height="6" fill="#efe6d2" />
-      </g>
-      {/* tasses de chocolat chaud avec guimauves */}
-      {[745, 990].map((mx, k) => (
+      <rect x="712" y="656" width="14" height="36" fill="#5a3418" />
+      <rect x="1024" y="656" width="14" height="36" fill="#5a3418" />
+      {/* tasses de chocolat chaud avec guimauves, une devant chaque chaise, sur leur soucoupe */}
+      {[786, 964].map((mx, k) => (
         <g key={mx}>
+          <ellipse cx={mx + 2} cy={556} rx={19} ry={3} fill="#f4ead6" stroke="#d6c7a6" strokeWidth="1" />
           <path d={`M${mx - 14} 528 h28 v20 q0 8 -8 8 h-12 q-8 0 -8 -8z`} fill={k ? "#1f6b45" : "#c0161f"} />
           <path d={`M${mx + 14} 534 q10 0 10 8 q0 8 -10 8`} stroke={k ? "#1f6b45" : "#c0161f"} strokeWidth="4" fill="none" />
+          <path d={`M${mx - 10} 532 V548`} stroke="#fff" strokeWidth="2" opacity="0.35" strokeLinecap="round" />
           <ellipse cx={mx} cy={528} rx={14} ry={3} fill="#5a2e14" />
           <rect x={mx - 8} y={523} width={7} height={6} rx={2} fill="#fff" />
           <rect x={mx + 1} y={522} width={7} height={6} rx={2} fill="#ffd1dc" />
@@ -646,17 +945,48 @@ function Table() {
 function Mistletoe() {
   return (
     <g>
-      <path d="M880 60 V128" stroke="#c99532" strokeWidth="1.5" />
-      <g className="ki-sway" style={{ transformOrigin: "880px 60px" }}>
-        <path d="M880 128 l-18 10 M880 128 l18 10 M880 128 l-8 18 M880 128 l8 18" stroke="#4e8a3a" strokeWidth="6" strokeLinecap="round" />
+      {/* crochet au plafond */}
+      <rect x="874" y="60" width="12" height="5" rx="1.5" fill="url(#ki-brass)" />
+      <g className="ki-sway" style={{ transformOrigin: "880px 64px" }}>
+        {/* ruban de velours rouge */}
+        <path d="M878 64 V114 M882 64 V114" stroke="#a8101c" strokeWidth="2.2" />
+        <path d="M880 64 V114" stroke="#d01c2a" strokeWidth="2" />
+        {/* tiges fourchues */}
+        <path
+          d="M880 118 Q872 126 858 128 M880 118 Q888 126 902 128 M880 118 Q874 132 866 146 M880 118 Q886 132 894 146 M880 118 V150 M866 128 Q860 136 852 140 M894 128 Q900 136 908 140"
+          stroke="#7a8a3a"
+          strokeWidth="2.2"
+          fill="none"
+          strokeLinecap="round"
+        />
+        {/* feuilles en spatule, par paires (deux verts) */}
         {[
-          [874, 136],
-          [886, 136],
-          [880, 140],
-        ].map(([bx, by], k) => (
-          <circle key={k} cx={bx} cy={by} r={3.2} fill="#f4f8ff" />
+          [858, 128, -100], [858, 128, -160], [902, 128, 100], [902, 128, 160],
+          [866, 146, -140], [866, 146, 160], [894, 146, 140], [894, 146, -160],
+          [852, 140, -120], [908, 140, 120], [880, 150, 150], [880, 150, -150],
+          [872, 124, -60], [888, 124, 60],
+        ].map(([x, y, a], k) => (
+          <g key={k} transform={`translate(${x} ${y}) rotate(${a})`}>
+            <path d="M0 0 Q-5 -6 -4 -14 Q0 -19 4 -14 Q5 -6 0 0Z" fill={k % 3 ? "#6f9a3c" : "#8db04a"} />
+            <path d="M0 -1 V-14" stroke="rgba(40,70,20,0.5)" strokeWidth="0.7" />
+          </g>
         ))}
-        <path d="M872 126 q8 -8 16 0 q-8 8 -16 0z" fill="#c0161f" />
+        {/* baies blanches translucides en grappes aux fourches */}
+        {[
+          [876, 124], [884, 124], [880, 127], [862, 132], [866, 129], [898, 132], [894, 129],
+          [876, 142], [884, 143], [880, 139], [870, 150], [890, 150],
+        ].map(([bx, by], k) => (
+          <g key={k}>
+            <circle cx={bx} cy={by} r={3} fill="#f4f8f0" stroke="#d6dccc" strokeWidth="0.6" />
+            <circle cx={bx - 0.9} cy={by - 0.9} r={0.9} fill="#fff" />
+            <circle cx={bx + 0.6} cy={by + 1} r={0.5} fill="#7a6a4a" />
+          </g>
+        ))}
+        {/* nœud avec pans */}
+        <path d="M880 116 q-16 -12 -18 1 q3 8 18 -1z M880 116 q16 -12 18 1 q-3 8 -18 -1z" fill="#d01c2a" stroke="#8e0f17" strokeWidth="1" />
+        <path d="M862 114 q6 2 10 1 M898 114 q-6 2 -10 1" stroke="#8e0f17" strokeWidth="0.8" fill="none" />
+        <path d="M878 118 q-6 10 -10 22 l4 -2 l2 5 q2 -14 6 -23z M882 118 q6 10 10 22 l-4 -2 l-2 5 q-2 -14 -6 -23z" fill="#b0121c" />
+        <rect x="876" y="112" width="8" height="8" rx="2.5" fill="#a8101c" />
       </g>
     </g>
   );
@@ -788,12 +1118,6 @@ export default function KitchenInterior({
             <rect width="6" height="12" fill="rgba(192,22,31,0.45)" />
             <rect width="12" height="6" fill="rgba(192,22,31,0.45)" />
           </pattern>
-          <linearGradient id="ki-candycane" x1="0" y1="0" x2="1" y2="1" spreadMethod="repeat">
-            <stop offset="0" stopColor="#fff" />
-            <stop offset="0.5" stopColor="#fff" />
-            <stop offset="0.5" stopColor="#d01c2a" />
-            <stop offset="1" stopColor="#d01c2a" />
-          </linearGradient>
           <linearGradient id="ki-night" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#0b1430" />
             <stop offset="1" stopColor="#1d3266" />
@@ -902,12 +1226,12 @@ export default function KitchenInterior({
           to { opacity: 1; }
         }
         .ki-pendulum {
-          transform-origin: 680px 246px;
-          animation: ki-swing 2s ease-in-out infinite alternate;
+          transform-origin: 680px 254px;
+          animation: ki-swing 1s ease-in-out infinite alternate;
         }
         @keyframes ki-swing {
-          from { transform: rotate(-7deg); }
-          to { transform: rotate(7deg); }
+          from { transform: rotate(-9deg); }
+          to { transform: rotate(9deg); }
         }
         .ki-candle {
           animation: ki-flicker 0.5s ease-in-out infinite alternate;
@@ -922,6 +1246,22 @@ export default function KitchenInterior({
         @keyframes ki-sway {
           0%, 100% { transform: rotate(-3deg); }
           50% { transform: rotate(3deg); }
+        }
+        .ki-radio {
+          cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .ki-radioglow {
+          animation: ki-bulb 2.4s ease-in-out infinite;
+        }
+        .ki-note {
+          opacity: 0;
+          animation: ki-note 3.6s ease-out infinite;
+        }
+        @keyframes ki-note {
+          0% { transform: translate(0, 0) rotate(0deg); opacity: 0; }
+          15% { opacity: 0.85; }
+          100% { transform: translate(-8px, -42px) rotate(-12deg); opacity: 0; }
         }
         .ki-advent {
           cursor: pointer;

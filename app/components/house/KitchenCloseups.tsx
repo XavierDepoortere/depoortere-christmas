@@ -31,6 +31,8 @@ export const CLOSEUPS: Record<number, { title: string; subtitle: string }> = {
   17: { title: "Petit train de Noël", subtitle: "Case du 17 décembre · tchou tchou !" },
   18: { title: "Guirlande de canneberges", subtitle: "Case du 18 décembre" },
   19: { title: "Guirlande lumineuse", subtitle: "Case du 19 décembre" },
+  20: { title: "Pot de sucres d'orge", subtitle: "Case du 20 décembre" },
+  21: { title: "Maison en pain d'épices", subtitle: "Case du 21 décembre" },
 };
 
 // Poils de peluche autour d'un cercle (silhouette duveteuse)
@@ -1428,6 +1430,323 @@ export function NutcrackerArt() {
   );
 }
 
+// --------------------------------------------------------------------------- boule à neige (figée)
+// repère 120 × 130, socle posé en y 126 : la miniature du calendrier et l'objet sur l'étagère
+// (le gros plan, lui, est la boule à neige animée sur un canvas)
+const MSG_FLAKES = [
+  [40, 30, 1.8], [70, 22, 1.4], [58, 46, 1.6], [30, 54, 1.4], [86, 50, 1.8], [48, 18, 1.2],
+  [90, 32, 1.4], [24, 40, 1.2], [76, 38, 1.1], [62, 30, 1.2], [36, 68, 1], [94, 66, 1],
+];
+
+export function MiniSnowGlobeArt() {
+  return (
+    <svg viewBox="0 0 120 130" aria-hidden>
+      <defs>
+        <radialGradient id="msg-sky" cx="0.5" cy="0.3" r="0.75">
+          <stop offset="0" stopColor="#4a74c4" />
+          <stop offset="0.6" stopColor="#24408a" />
+          <stop offset="1" stopColor="#101d44" />
+        </radialGradient>
+        <radialGradient id="msg-glass" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0.75" stopColor="#fff" stopOpacity="0" />
+          <stop offset="1" stopColor="#dfefff" stopOpacity="0.45" />
+        </radialGradient>
+        <linearGradient id="msg-wood" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#5a3418" />
+          <stop offset="0.35" stopColor="#a8703c" />
+          <stop offset="0.65" stopColor="#8a5a2e" />
+          <stop offset="1" stopColor="#4a2a12" />
+        </linearGradient>
+        <linearGradient id="msg-gold" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#f6dc95" />
+          <stop offset="1" stopColor="#b08424" />
+        </linearGradient>
+        <clipPath id="msg-in">
+          <circle cx="60" cy="54" r="45" />
+        </clipPath>
+      </defs>
+
+      <ellipse cx="60" cy="127" rx="50" ry="3" fill="rgba(0,0,0,0.25)" />
+
+      {/* intérieur : ciel, collines enneigées, sapins, maisonnette éclairée */}
+      <circle cx="60" cy="54" r="46" fill="url(#msg-sky)" />
+      <g clipPath="url(#msg-in)">
+        <circle cx="86" cy="26" r="7" fill="#fff8e1" opacity="0.9" />
+        <path d="M10 76 Q 40 60 70 70 Q 92 62 112 72 V110 H10Z" fill="#dfe9fb" />
+        <path d="M10 84 Q 60 70 112 84 V110 H10Z" fill="#f4f8ff" />
+        {/* maisonnette */}
+        <rect x="62" y="60" width="24" height="16" fill="#b3242f" />
+        <path d="M59 61 L74 48 L89 61Z" fill="#f4f8ff" />
+        <path d="M60 62 L74 50 L88 62" stroke="#7a1620" strokeWidth="1.5" fill="none" />
+        <rect x="80" y="50" width="4" height="7" fill="#7a1620" />
+        <rect x="66" y="64" width="6" height="6" fill="#ffd166" />
+        <rect x="76" y="66" width="6" height="10" fill="#5a2e14" />
+        <circle cx="69" cy="67" r="6" fill="#ffd166" opacity="0.25" />
+        {/* sapins */}
+        {[
+          [40, 76, 1.25], [24, 80, 0.8], [96, 80, 0.75],
+        ].map(([x, y, s], k) => (
+          <g key={k} transform={`translate(${x} ${y}) scale(${s})`}>
+            <path d="M0 -36 L-12 -14 H-6 L-15 2 H15 L6 -14 H12Z" fill="#1f6b45" />
+            <path d="M0 -36 L0 2 H15 L6 -14 H12Z" fill="#16553a" />
+            <path d="M-11 -14 q11 4 22 0 M-14 1 q14 4 28 0" stroke="#fff" strokeWidth="2" fill="none" opacity="0.85" />
+            <rect x="-2" y="2" width="4" height="4" fill="#5a3418" />
+          </g>
+        ))}
+        <polygon points="40,28 42,32.5 47,33 43,36 44,41 40,38.5 36,41 37,36 33,33 38,32.5" fill="#ffd166" />
+        {/* flocons en suspension */}
+        {MSG_FLAKES.map(([x, y, r], k) => (
+          <circle key={k} cx={x} cy={y} r={r} fill="#fff" opacity={0.75 + (k % 3) * 0.1} />
+        ))}
+      </g>
+
+      {/* verre : bord, reflets */}
+      <circle cx="60" cy="54" r="46" fill="url(#msg-glass)" />
+      <circle cx="60" cy="54" r="46" fill="none" stroke="rgba(235,245,255,0.75)" strokeWidth="2" />
+      <path d="M26 30 A40 40 0 0 1 50 13" stroke="rgba(255,255,255,0.75)" strokeWidth="5" fill="none" strokeLinecap="round" />
+      <circle cx="24" cy="40" r="2.4" fill="rgba(255,255,255,0.7)" />
+      <path d="M94 74 A40 40 0 0 1 78 90" stroke="rgba(255,255,255,0.3)" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+
+      {/* socle en bois tourné, bague et plaque dorées */}
+      <path d="M28 96 H92 L100 124 Q60 130 20 124Z" fill="url(#msg-wood)" />
+      <rect x="24" y="94" width="72" height="7" rx="3" fill="url(#msg-gold)" />
+      <path d="M26 95.5 H94" stroke="#fff6d6" strokeWidth="0.9" opacity="0.8" />
+      <rect x="18" y="120" width="84" height="6" rx="3" fill="#4a2a12" />
+      <rect x="44" y="106" width="32" height="10" rx="2" fill="url(#msg-gold)" stroke="#8a6520" strokeWidth="0.8" />
+      <text x="60" y="113.6" textAnchor="middle" fontSize="6.2" fontWeight="700" fill="#5a3a10" fontFamily="Georgia, serif">
+        Noël
+      </text>
+      {/* brin de houx sur le socle */}
+      <path d="M86 104 q-8 -6 -12 -1 q5 4 12 1z M86 104 q4 -8 10 -6 q-3 6 -10 6z" fill="#1f6b45" />
+      <circle cx="86" cy="103.5" r="2" fill="#d01c2a" />
+      <circle cx="89" cy="105.5" r="2" fill="#d01c2a" />
+    </svg>
+  );
+}
+
+// --------------------------------------------------------------------------- pot de sucres d'orge
+// repère 100 × 150 : bocal en verre posé en y 148 (étagère haute), cannes qui dépassent
+const CANES = [
+  { x: 30, top: 22, dir: 1, tilt: -9, c: "#d01c2a" },
+  { x: 42, top: 8, dir: -1, tilt: -3, c: "#1f8a4f" },
+  { x: 54, top: 14, dir: 1, tilt: 4, c: "#d01c2a" },
+  { x: 64, top: 4, dir: -1, tilt: 8, c: "#d01c2a" },
+  { x: 74, top: 20, dir: -1, tilt: 13, c: "#1f8a4f" },
+];
+
+function Peppermint({ x, y, r = 7, rot = 0 }: { x: number; y: number; r?: number; rot?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${rot})`}>
+      <circle r={r} fill="#fbfbfb" stroke="#e6dada" strokeWidth="0.6" />
+      {[0, 90, 180, 270].map((a) => (
+        <path key={a} d={`M0 0 Q${r * 0.2} ${-r * 0.6} ${r * 0.1} ${-r} A${r} ${r} 0 0 1 ${r * 0.75} ${-r * 0.66} Q${r * 0.4} ${-r * 0.4} 0 0Z`} fill="#d01c2a" transform={`rotate(${a})`} />
+      ))}
+      <circle r={r * 0.22} fill="#fbfbfb" />
+      <ellipse cx={-r * 0.4} cy={-r * 0.45} rx={r * 0.28} ry={r * 0.14} fill="#fff" opacity="0.8" transform="rotate(-35)" />
+    </g>
+  );
+}
+
+export function CandyJarArt() {
+  return (
+    <svg viewBox="0 0 100 150" aria-hidden>
+      <defs>
+        <linearGradient id="cj-glass" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#cfe8ff" stopOpacity="0.55" />
+          <stop offset="0.25" stopColor="#ffffff" stopOpacity="0.12" />
+          <stop offset="0.75" stopColor="#ffffff" stopOpacity="0.08" />
+          <stop offset="1" stopColor="#a9cbe8" stopOpacity="0.5" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="50" cy="147" rx="38" ry="3" fill="rgba(0,0,0,0.25)" />
+
+      {/* cannes (derrière la paroi avant du bocal) */}
+      {CANES.map((k, i) => {
+        const d = `M${k.x} 140 V${k.top + 10} q0 -10 ${k.dir * 9} -10 q${k.dir * 9} 0 ${k.dir * 9} 10`;
+        return (
+          <g key={i} transform={`rotate(${k.tilt} ${k.x} 140)`}>
+            <path d={d} stroke="rgba(0,0,0,0.2)" strokeWidth="7.5" fill="none" strokeLinecap="round" />
+            <path d={d} stroke="#fdfdfd" strokeWidth="6" fill="none" strokeLinecap="round" />
+            <path d={d} stroke={k.c} strokeWidth="6" fill="none" strokeDasharray="3.2 4.2" />
+            <path d={d} stroke={k.c} strokeWidth="1.4" fill="none" strokeDasharray="1 6.4" strokeDashoffset="-4.6" opacity="0.8" />
+            <path d={`M${k.x - 1.4} 140 V${k.top + 10}`} stroke="#fff" strokeWidth="1.2" opacity="0.6" />
+          </g>
+        );
+      })}
+
+      {/* bonbons à la menthe au fond */}
+      <Peppermint x={24} y={134} rot={10} />
+      <Peppermint x={40} y={138} rot={-20} />
+      <Peppermint x={60} y={137} rot={30} />
+      <Peppermint x={76} y={133} rot={-5} />
+      <Peppermint x={50} y={126} r={6} rot={45} />
+      <Peppermint x={32} y={124} r={5.5} rot={0} />
+      <Peppermint x={68} y={123} r={5.5} rot={60} />
+
+      {/* bocal : col, épaule, corps */}
+      <path d="M26 46 V40 H74 V46 Q88 50 88 62 V132 Q88 146 74 146 H26 Q12 146 12 132 V62 Q12 50 26 46Z" fill="url(#cj-glass)" stroke="#dcefff" strokeWidth="2.2" />
+      <ellipse cx="50" cy="40" rx="24" ry="3.5" fill="rgba(255,255,255,0.25)" stroke="#e8f5ff" strokeWidth="1.8" />
+      <path d="M19 64 V128" stroke="#fff" strokeWidth="4" strokeLinecap="round" opacity="0.55" />
+      <path d="M26 58 V70" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity="0.5" />
+      <path d="M82 74 V124" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" opacity="0.35" />
+      <path d="M14 140 Q50 150 86 140" stroke="rgba(120,160,200,0.45)" strokeWidth="1.5" fill="none" />
+
+      {/* ruban rouge noué autour du col */}
+      <rect x="24" y="44" width="52" height="7" rx="2" fill="#c0161f" />
+      <path d="M26 46 H74" stroke="#ff6b6b" strokeWidth="1" opacity="0.7" />
+      <path d="M50 48 q-18 -14 -20 0 q4 9 20 0z M50 48 q18 -14 20 0 q-4 9 -20 0z" fill="#d01c2a" stroke="#8e0f17" strokeWidth="1" />
+      <path d="M48 50 l-6 16 l4 -2 l2 4z M52 50 l6 16 l-4 -2 l-2 4z" fill="#b0121c" />
+      <circle cx="50" cy="48" r="3.6" fill="#8e0f17" />
+
+      {/* étiquette en kraft */}
+      <path d="M56 54 Q60 62 62 70" stroke="#8a6440" strokeWidth="0.8" fill="none" />
+      <g transform="rotate(-8 64 80)">
+        <path d="M54 72 h22 v16 h-22 l-4 -8z" fill="#e8d2a6" stroke="#b08a5a" strokeWidth="0.8" />
+        <circle cx="54.5" cy="80" r="1.2" fill="#8a6440" />
+        <text x="65" y="79" textAnchor="middle" fontSize="5.4" fontWeight="700" fill="#8e0f17">
+          Sucres
+        </text>
+        <text x="65" y="85.5" textAnchor="middle" fontSize="5.4" fontWeight="700" fill="#8e0f17">
+          d&apos;orge
+        </text>
+      </g>
+    </svg>
+  );
+}
+
+// --------------------------------------------------------------------------- maison en pain d'épices
+// repère 160 × 140 : la planche est en y 128 → 136 (posée sur le plan de travail)
+const GB_GUMDROPS = ["#d01c2a", "#2a8a5a", "#ffd166", "#4fc3f7", "#f78fb3"];
+
+export function GingerbreadHouseArt() {
+  // rangées de glaçage sur le pan de toit : du faîtage (62..130, y 32) à la gouttière (100..156, y 76)
+  const rows = [0.25, 0.5, 0.75].map((t) => ({
+    x1: 62 + 38 * t,
+    x2: 130 + 26 * t,
+    y: 32 + 44 * t,
+  }));
+  return (
+    <svg viewBox="0 0 160 140" aria-hidden>
+      <defs>
+        <linearGradient id="gb-front" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#c98544" />
+          <stop offset="1" stopColor="#a8652e" />
+        </linearGradient>
+        <linearGradient id="gb-side" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#9a5a28" />
+          <stop offset="1" stopColor="#7d4720" />
+        </linearGradient>
+        <linearGradient id="gb-roof" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#8a4f24" />
+          <stop offset="1" stopColor="#6e3c1a" />
+        </linearGradient>
+        <radialGradient id="gb-light" cx="0.5" cy="0.5" r="0.6">
+          <stop offset="0" stopColor="#fff3c2" />
+          <stop offset="1" stopColor="#ffb347" />
+        </radialGradient>
+      </defs>
+
+      {/* planche + sucre glace en neige */}
+      <ellipse cx="80" cy="137" rx="76" ry="3" fill="rgba(0,0,0,0.25)" />
+      <rect x="4" y="128" width="152" height="8" rx="3" fill="#a87444" />
+      <rect x="4" y="128" width="152" height="2" rx="1" fill="#c99566" />
+      <path d="M6 129 q10 -6 22 -2 q14 -6 30 -1 q20 -5 44 -1 q16 -5 30 0 q12 -4 20 1 v2 H6z" fill="#fbfbff" />
+
+      {/* sapin en meringue à gauche */}
+      <g>
+        <path d="M14 128 L22 104 L30 128Z" fill="#2a8a5a" />
+        <path d="M16 118 L22 96 L28 118Z" fill="#33a066" />
+        <path d="M18 108 L22 90 L26 108Z" fill="#3cb371" />
+        <path d="M15 126 q7 -4 14 0 M17 116 q5 -3 10 0 M19 106 q3 -2 6 0" stroke="#fff" strokeWidth="1.4" fill="none" />
+        <circle cx="22" cy="89" r="2" fill="#ffd166" />
+        {[
+          [19, 122, "#d01c2a"], [26, 120, "#ffd166"], [21, 112, "#4fc3f7"], [24, 103, "#d01c2a"],
+        ].map(([x, y, c], k) => (
+          <circle key={k} cx={x as number} cy={y as number} r="1.4" fill={c as string} />
+        ))}
+      </g>
+
+      {/* mur latéral (dans l'ombre) */}
+      <path d="M104 76 H150 V128 H104Z" fill="url(#gb-side)" />
+      {[118, 138].map((wx) => (
+        <g key={wx}>
+          <rect x={wx - 7} y="88" width="14" height="14" rx="1.5" fill="url(#gb-light)" stroke="#fff" strokeWidth="2" />
+          <path d={`M${wx} 88 V102 M${wx - 7} 95 H${wx + 7}`} stroke="#fff" strokeWidth="1.4" />
+          <path d={`M${wx - 9} 104 q9 4 18 0`} stroke="#fff" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+        </g>
+      ))}
+      <Peppermint x={112} y={116} r={4.5} />
+      <Peppermint x={142} y={116} r={4.5} rot={40} />
+      <path d="M127 128 V112 q0 -5 5 -5 q5 0 5 5" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" />
+      <path d="M127 128 V112 q0 -5 5 -5 q5 0 5 5" stroke="#d01c2a" strokeWidth="3" fill="none" strokeDasharray="2 2.4" />
+
+      {/* pan de toit en tuiles de chocolat */}
+      <path d="M62 32 H130 L156 76 H100Z" fill="url(#gb-roof)" />
+      {rows.map((r, k) => (
+        <path key={k} d={`M${r.x1} ${r.y} H${r.x2}`} stroke="#fff" strokeWidth="3.2" strokeDasharray="0.1 6" strokeLinecap="round" />
+      ))}
+      {rows.map((r, k) => (
+        <path key={`s${k}`} d={`M${r.x1 + 2} ${r.y + 3} H${r.x2 - 2}`} stroke="rgba(255,255,255,0.18)" strokeWidth="1" />
+      ))}
+      {/* cheminée */}
+      <rect x="116" y="18" width="13" height="24" fill="#9a5a28" />
+      <rect x="114" y="14" width="17" height="6" rx="2" fill="#fbfbff" />
+      <path d="M116 26 h13 M116 34 h13 M122 20 v6 M119 26 v8 M125 26 v8" stroke="rgba(255,255,255,0.55)" strokeWidth="1" />
+      {/* neige en glaçage qui coule de la gouttière */}
+      <path
+        d="M98 74 H158 V78 q-3 0 -3 6 q-2 3 -4 0 q0 -6 -5 -5 q-3 0 -3 8 q-2 3 -4 0 q0 -8 -5 -7 q-4 0 -4 5 q-2 3 -4 0 q0 -5 -5 -5 q-3 0 -3 9 q-2 3 -4 0 q0 -9 -5 -8 q-4 0 -4 4 q-2 3 -4 0 q0 -4 -4 -4 H98Z"
+        fill="#fbfbff"
+      />
+      <path d="M62 32 H130" stroke="#fbfbff" strokeWidth="5" strokeLinecap="round" />
+      {[72, 86, 100, 114].map((x, k) => (
+        <path key={x} d={`M${x - 4} 31 q4 -9 8 0z`} fill={GB_GUMDROPS[k]} />
+      ))}
+
+      {/* pignon avant */}
+      <path d="M28 76 L66 38 L104 76 V128 H28Z" fill="url(#gb-front)" />
+      {/* texture pain d'épices */}
+      {[
+        [38, 90], [46, 112], [92, 92], [88, 116], [56, 70], [76, 70], [40, 122], [96, 104],
+      ].map(([x, y], k) => (
+        <circle key={k} cx={x} cy={y} r="0.9" fill="#7d4720" opacity="0.6" />
+      ))}
+      {/* bord du toit + guirlande de glaçage sous le pignon */}
+      <path d="M22 80 L66 34 L110 80" stroke="#fbfbff" strokeWidth="6" fill="none" strokeLinejoin="round" strokeLinecap="round" />
+      <path d="M32 80 q4 5 8 0 q4 5 8 0 q4 5 8 0 q4 5 8 0 q4 5 8 0 q4 5 8 0 q4 5 8 0 q4 5 8 0 q4 5 8 0" stroke="#fbfbff" strokeWidth="2" fill="none" />
+      {/* œil-de-bœuf */}
+      <circle cx="66" cy="60" r="8" fill="url(#gb-light)" stroke="#fbfbff" strokeWidth="2.4" />
+      <path d="M66 52 V68 M58 60 H74" stroke="#fbfbff" strokeWidth="1.4" />
+      {/* fenêtres avant */}
+      {[44, 88].map((wx) => (
+        <g key={wx}>
+          <rect x={wx - 8} y="88" width="16" height="16" rx="2" fill="url(#gb-light)" stroke="#fbfbff" strokeWidth="2.2" />
+          <path d={`M${wx} 88 V104 M${wx - 8} 96 H${wx + 8}`} stroke="#fbfbff" strokeWidth="1.4" />
+          <path d={`M${wx - 11} 107 q11 5 22 0`} stroke="#fbfbff" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+          <circle cx={wx - 11} cy={107} r="2" fill="#d01c2a" />
+          <circle cx={wx + 11} cy={107} r="2" fill="#2a8a5a" />
+        </g>
+      ))}
+      {/* porte cintrée en chocolat + couronne */}
+      <path d="M56 128 V108 a10 10 0 0 1 20 0 V128Z" fill="#5a2e14" stroke="#fbfbff" strokeWidth="2.2" />
+      <path d="M66 99 V128" stroke="rgba(0,0,0,0.25)" strokeWidth="1" />
+      <circle cx="71" cy="118" r="1.6" fill="#ffd166" />
+      <circle cx="66" cy="107" r="4" fill="none" stroke="#2a8a5a" strokeWidth="2.2" />
+      <circle cx="66" cy="111" r="1.2" fill="#d01c2a" />
+      {/* sucres d'orge de part et d'autre de la porte */}
+      {[50, 82].map((x) => (
+        <g key={x}>
+          <path d={`M${x} 128 V112 q0 -5 ${x < 66 ? -5 : 5} -5`} stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" />
+          <path d={`M${x} 128 V112 q0 -5 ${x < 66 ? -5 : 5} -5`} stroke="#d01c2a" strokeWidth="3" fill="none" strokeDasharray="2 2.4" />
+        </g>
+      ))}
+      {/* bonbons gélifiés au pied des murs */}
+      {[32, 40, 92, 100, 108, 120, 132, 146].map((x, k) => (
+        <path key={x} d={`M${x - 3.5} 128 q3.5 -9 7 0z`} fill={GB_GUMDROPS[k % GB_GUMDROPS.length]} />
+      ))}
+    </svg>
+  );
+}
+
 // --------------------------------------------------------------------------- liste d'idées cadeaux
 // feuille de bloc-notes (texte HTML pour rester lisible et défilable), une rubrique par participant
 export type SaveIdeas = (participantId: string, ideas: [string, string, string]) => Promise<void>;
@@ -1562,7 +1881,7 @@ export default function KitchenCloseup({
     <div className="ki-zoom" onClick={onClose}>
       {/* toucher l'objet ne ferme pas (la boule à neige se manipule) : on ferme autour ou avec ✕ */}
       <figure className="ki-zoom-card" onClick={(e) => e.stopPropagation()}>
-        <div className={`ki-zoom-art ${day === 8 ? "is-dark" : ""} ${[9, 13, 14, 17, 18].includes(day) ? "is-wide" : ""} ${[10, 15, 19].includes(day) ? "is-tall" : ""} ${day === GIFT_LIST ? "is-paper" : ""}`}>
+        <div className={`ki-zoom-art ${day === 8 ? "is-dark" : ""} ${[9, 13, 14, 17, 18].includes(day) ? "is-wide" : ""} ${[10, 15, 19, 20].includes(day) ? "is-tall" : ""} ${day === GIFT_LIST ? "is-paper" : ""}`}>
           {day === GIFT_LIST && <GiftListArt ideas={ideas} onSave={onSaveIdeas} meId={meId} onLogin={onLogin} />}
           {day === 4 && <StockingsArt />}
           {day === 5 && <PlushSnowmanArt />}
@@ -1580,6 +1899,8 @@ export default function KitchenCloseup({
           {day === 17 && <TrainArt />}
           {day === 18 && <CranberryGarlandArt backdrop />}
           {day === 19 && <WindowLightsArt backdrop />}
+          {day === 20 && <CandyJarArt />}
+          {day === 21 && <GingerbreadHouseArt />}
         </div>
         <figcaption className="ki-plaque">
           <strong>{info.title}</strong>

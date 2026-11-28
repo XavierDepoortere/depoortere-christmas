@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { rng } from "@/lib/rng";
+import { playEffect } from "@/lib/sound";
 import { ElfShape } from "../games/Elf";
 import OldTree, { OLD_TREE_BOX } from "./OldTree";
 import SleighShape from "./SleighShape";
@@ -255,13 +256,16 @@ export default function VillageScene({
     if (throwAt(e)) return;
     const p = local(e);
     addFx({ kind: "puff", x: p.x, y: p.y }, 600);
+    playEffect("neige", packed + 1 >= SNOW_TO_PACK); // la dernière poignée tasse la boule
     setPacked((n) => Math.min(n + 1, SNOW_TO_PACK));
   };
 
   // Lance la boule prête vers le point touché ; renvoie false s'il n'y a pas de boule.
   // mark = laisser une marque de neige (seulement sur les maisons et le sapin)
-  const throwAt = (e: React.MouseEvent, mark = false) => {
+  // impact = son à l'arrivée de la boule (mur d'une maison ou sapin)
+  const throwAt = (e: React.MouseEvent, mark = false, impact?: "boule-mur" | "boule-sapin") => {
     if (packed < SNOW_TO_PACK) return false;
+    if (impact) window.setTimeout(() => playEffect(impact), 330);
     const p = local(e);
     setPacked(0);
     addFx({ kind: "ball", x: p.w / 2, y: p.h - 40, tx: p.x - p.w / 2, ty: p.y - (p.h - 40) }, 380);
@@ -272,7 +276,7 @@ export default function VillageScene({
   // Boule prête + toucher une maison : le lutin se réveille.
   const hitHouse = (i: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!throwAt(e, true)) return;
+    if (!throwAt(e, true, "boule-mur")) return;
     if (!awake) {
       firstSpot.current = i;
       window.setTimeout(() => setAwake(true), 330);
@@ -282,7 +286,7 @@ export default function VillageScene({
   // Boule prête + toucher le lutin : il est sonné, puis la bataille commence.
   const hitElf = (i: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (elf.hit || !throwAt(e)) return;
+    if (elf.hit || !throwAt(e, false, "boule-mur")) return;
     window.setTimeout(() => setElf({ spot: i, up: true, hit: true }), 330);
     window.setTimeout(() => {
       setElf({ spot: i, up: false });
@@ -327,8 +331,11 @@ export default function VillageScene({
 
   const hitStar = (e: React.MouseEvent<SVGCircleElement>) => {
     e.stopPropagation();
-    if (!throwAt(e)) return;
-    window.setTimeout(spinStar, 330);
+    if (!throwAt(e, false, "boule-sapin")) return;
+    window.setTimeout(() => {
+      playEffect("etoile-tourne");
+      spinStar();
+    }, 330);
   };
 
   // Porte de la maison familiale : sans boule en main, on entre (si un jeu a été découvert).
@@ -342,7 +349,7 @@ export default function VillageScene({
   // Sapin : une boule prête y laisse sa marque.
   const hitTree = (e: React.MouseEvent) => {
     e.stopPropagation();
-    throwAt(e, true);
+    throwAt(e, true, "boule-sapin");
   };
 
   const touchDoor = (e: React.MouseEvent) => {

@@ -5,8 +5,8 @@ import { PROGRESS_EVENT, pushProgress } from "../session/progressPush";
 
 export type GameId = "traineau" | "boules";
 
-export const GAMES: Record<GameId, { title: string; emoji: string; hint: string }> = {
-  traineau: { title: "Traîneau volant", emoji: "🛷", hint: "Éteins toutes les lumières du salon…" },
+export const GAMES: Record<GameId, { title: string; emoji: string; hint?: string }> = {
+  traineau: { title: "Traîneau volant", emoji: "🛷" },
   boules: { title: "Bataille de boules de neige", emoji: "❄️", hint: "Ramasse un peu de neige… et vise une maison." },
 };
 

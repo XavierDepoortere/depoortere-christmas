@@ -51,10 +51,7 @@ export default function ScoresBoard({
   return (
     <div className="flex min-h-dvh items-center justify-center p-4 pt-20">
       <div className="w-full max-w-sm rounded-3xl border-4 border-[#ffd166] bg-[#0b1430]/90 p-5 text-white shadow-2xl">
-        <h2 className="text-center text-2xl font-extrabold text-[#ffd166]">🏆 Tableau des scores</h2>
-        <p className="mb-4 text-center text-sm text-white/60">
-          {discovered.length}/{ids.length} jeux secrets trouvés dans le village
-        </p>
+        <h2 className="mb-4 text-center text-2xl font-extrabold text-[#ffd166]">🏆 Tableau des scores</h2>
 
         <div className="flex flex-col gap-3">
           {ids.map((id) => {
@@ -65,7 +62,7 @@ export default function ScoresBoard({
                   <span className="text-4xl opacity-40">❓</span>
                   <span className="flex flex-col">
                     <span className="font-semibold text-white/60">???</span>
-                    <span className="text-sm italic text-white/50">{g.hint}</span>
+                    {g.hint && <span className="text-sm italic text-white/50">{g.hint}</span>}
                   </span>
                 </div>
               );

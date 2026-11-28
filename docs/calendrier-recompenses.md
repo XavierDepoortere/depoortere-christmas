@@ -18,7 +18,7 @@ Les cases ouvertes sont mémorisées sur l'appareil ; le nouvel objet apparaît 
 | 5 | ⛄ Bonhomme de neige en peluche | Au bout du plan de travail | ✅ | Fourrure duveteuse, yeux boutons, écharpe tricotée, étiquette « fait main » |
 | 6 | 🎅 Saint Nicolas en pain d'épices | Étagère du haut, à droite (à la place de l'ancien bocal) | ✅ | Biscuit en relief, glaçage royal, mitre et chape rouges, crosse dorée |
 | 7 | 🦌 Manique en forme de renne | Suspendue à la guirlande d'oranges de la hotte, entre les deux chaussettes | ✅ | Tissu matelassé, bois en feutrine, nez pompon, poignet vichy ; se balance doucement |
-| 8 | 🔮 Boule à neige | Étagère basse, à côté du calendrier | ✅ interactif | Gros plan = la boule à neige de la démo : toucher / glisser / secouer le téléphone |
+| 8 | 🔮 Boule à neige | Étagère basse, à droite du calendrier | ✅ interactif | Gros plan = la boule à neige de la démo : toucher / glisser / secouer le téléphone |
 | 9 | 💌 Cartes de vœux sur une ficelle | Au-dessus de la table | ✅ | 5 cartes avec pinces à linge : Joyeux Noël, Meilleurs vœux, Douce nuit, Bonne année 2027, Paix et joie |
 | 10 | 🪖 Casse-noisette en bois | Étagère du haut, au milieu (à la place de l'ancienne boîte verte) | ✅ | Shako à plumet, veste rouge à brandebourgs, mâchoire à grandes dents, sabre, levier dans le dos |
 | 11 | 🎀 Gros nœuds rouges | Sur les dossiers des deux chaises | ✅ | Ruban satiné à surpiqûres dorées, pans en queue d'aronde, brin de houx |
@@ -30,12 +30,14 @@ Les cases ouvertes sont mémorisées sur l'appareil ; le nouvel objet apparaît 
 | 17 | 🚂 Petit train de Noël | Au sol, sur un circuit ovale entre la table et le sapin | ✅ | Locomotive qui fume, wagon cadeau, wagon sapin, fourgon de queue ; il tourne en continu |
 | 18 | 🔴 Guirlande de canneberges | Deux festons sous l'étagère basse | ✅ | Canneberges sur un fil, attaches en houx avec petit nœud rouge |
 | 19 | 💡 Guirlande lumineuse | Autour de la fenêtre (côtés et haut) | ✅ | Ampoules multicolores qui clignotent |
+| 20 | 🍬 Pot de sucres d'orge | Étagère du haut, à gauche (le bocal ne fait plus partie du décor fixe) | ✅ | Bocal en verre, cannes rouges et vertes, bonbons à la menthe, ruban rouge, étiquette en kraft |
+| 21 | 🏠 Maison en pain d'épices | Sur le plan de travail, sous les casseroles (ne fait plus partie du décor fixe) | ✅ | Toit en chocolat glacé, cheminée, fenêtres éclairées, porte à couronne, sucres d'orge, bonbons, sapin en meringue |
 
 ## Cases à définir
 
 | Case | Cadeau |
 |---|---|
-| 20 → 24 | à définir (pour l'instant : message du jour, sans cadeau) |
+| 22 → 24 | à définir (pour l'instant : message du jour, sans cadeau) |
 
 ## Notes
 

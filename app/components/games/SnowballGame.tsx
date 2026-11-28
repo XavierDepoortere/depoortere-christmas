@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { playEffect } from "@/lib/sound";
 import { ElfShape } from "./Elf";
 import GameOver from "./GameOver";
 import { beginRun } from "./scoreRun";
@@ -193,6 +194,7 @@ export default function SnowballGame({ onClose }: { onClose: () => void }) {
     const s = spotsRef.current[i];
     const target = s && s.up && !s.hit ? s : null;
     later(() => {
+      playEffect("boule-mur"); // la boule s'écrase sur la façade (ou sur le personnage)
       let txt = "";
       let good = false;
       if (target) {

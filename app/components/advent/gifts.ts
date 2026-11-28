@@ -2,7 +2,7 @@
 // dans la cuisine de Noël. Les cases sont définies au fur et à mesure.
 
 // Cases déjà définies (les autres affichent seulement leur message du jour)
-export const READY_GIFT_DAYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+export const READY_GIFT_DAYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
 
 export const ADVENT_GIFTS: Record<number, string> = {
   1: "un sapin (à décorer !)",
@@ -24,6 +24,8 @@ export const ADVENT_GIFTS: Record<number, string> = {
   17: "un petit train de Noël",
   18: "une guirlande de canneberges",
   19: "une guirlande lumineuse pour la fenêtre",
+  20: "un pot de sucres d'orge",
+  21: "une maison en pain d'épices",
 };
 
 // Cases ouvertes (mémorisées sur l'appareil par le calendrier)

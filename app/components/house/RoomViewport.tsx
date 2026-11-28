@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { setMuted, useMuted } from "@/lib/sound";
 
 // Cadre commun aux pièces des maisons (salon, cuisine…).
 // Le décor (repère x∈[viewX0, viewX0+viewW] × y∈[0, 800]) remplit la hauteur de l'écran :
@@ -132,6 +133,7 @@ export default function RoomViewport({
       <button className="rv-exit" onClick={onExit}>
         ← Sortir
       </button>
+      <SoundToggle />
 
       {overlay}
 
@@ -196,6 +198,19 @@ export default function RoomViewport({
         .rv-hint.is-hidden {
           opacity: 0;
         }
+        .rv-sound {
+          position: absolute;
+          top: calc(var(--header-height) + 0.75rem);
+          right: 0.75rem;
+          z-index: 4;
+          width: 2.5rem;
+          height: 2.5rem;
+          border-radius: 999px;
+          background: rgba(0, 0, 0, 0.45);
+          color: #fff;
+          font-size: 1.15rem;
+          line-height: 1;
+        }
         .rv-exit {
           position: absolute;
           top: calc(var(--header-height) + 0.75rem);
@@ -209,5 +224,15 @@ export default function RoomViewport({
         }
       `}</style>
     </div>
+  );
+}
+
+// Couper / remettre le son (choix mémorisé sur l'appareil)
+function SoundToggle() {
+  const muted = useMuted();
+  return (
+    <button className="rv-sound" onClick={() => setMuted(!muted)} aria-label={muted ? "Remettre le son" : "Couper le son"} title={muted ? "Remettre le son" : "Couper le son"}>
+      {muted ? "🔇" : "🔊"}
+    </button>
   );
 }

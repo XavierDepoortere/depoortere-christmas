@@ -4,31 +4,34 @@ import { useEffect, useMemo, useState } from "react";
 import { rng } from "@/lib/rng";
 import { ADVENT_GIFTS, OPENED_KEY, READY_GIFT_DAYS } from "./gifts";
 import { pushProgress } from "../session/progressPush";
+import GiftThumb, { hasGiftThumb } from "./GiftThumbs";
 
 const STORAGE_KEY = OPENED_KEY;
 
 // Contenu des cases (à personnaliser pour la famille).
+// Cases 1 à 19 : l'emoji représente l'objet ajouté dans la cuisine (ADVENT_GIFTS) ;
+// cases 20 à 24 : l'emoji illustre le message du jour.
 const SURPRISES: { emoji: string; text: string }[] = [
   { emoji: "🎄", text: "C'est parti ! Le sapin peut sortir du garage." },
-  { emoji: "☕", text: "Défi du jour : un chocolat chaud avec chantilly." },
-  { emoji: "🎶", text: "Mets ta chanson de Noël préférée à fond." },
-  { emoji: "🍪", text: "Fournée de sablés : qui fait la pâte ?" },
-  { emoji: "🧦", text: "Le saviez-vous ? Les chaussettes de Noël viennent d'une légende de Saint Nicolas." },
+  { emoji: "🎊", text: "Défi du jour : un chocolat chaud avec chantilly." },
+  { emoji: "⭐", text: "Mets ta chanson de Noël préférée à fond." },
+  { emoji: "🧦", text: "Fournée de sablés : qui fait la pâte ?" },
+  { emoji: "⛄", text: "Le saviez-vous ? Les chaussettes de Noël viennent d'une légende de Saint Nicolas." },
   { emoji: "🎅", text: "Saint Nicolas, c'est aujourd'hui !" },
-  { emoji: "✉️", text: "As-tu rempli tes idées cadeaux sur le site ?" },
-  { emoji: "🕯️", text: "Ce soir : bougies et soirée film." },
-  { emoji: "⛄", text: "S'il neige : bonhomme de neige obligatoire." },
-  { emoji: "🎁", text: "Plus que deux semaines : as-tu trouvé ton cadeau ?" },
-  { emoji: "🦌", text: "Les rennes du Père Noël sont… neuf avec Rudolph." },
-  { emoji: "📸", text: "Envoie une photo de ta déco à la famille." },
-  { emoji: "🌟", text: "Sainte Lucie : la lumière revient." },
-  { emoji: "🍊", text: "Une clémentine, une vraie tradition." },
-  { emoji: "🧣", text: "Écharpe et bonnet : balade dans les illuminations." },
-  { emoji: "🎲", text: "Soirée jeux de société en famille." },
-  { emoji: "🥨", text: "Pain d'épices du jour, à partager." },
-  { emoji: "✨", text: "Une semaine avant Noël !" },
-  { emoji: "📦", text: "Dernier délai pour emballer les cadeaux." },
-  { emoji: "🎀", text: "Concours du plus beau paquet cadeau." },
+  { emoji: "🦌", text: "As-tu rempli tes idées cadeaux sur le site ?" },
+  { emoji: "🔮", text: "Ce soir : bougies et soirée film." },
+  { emoji: "💌", text: "S'il neige : bonhomme de neige obligatoire." },
+  { emoji: "💂", text: "Plus que deux semaines : as-tu trouvé ton cadeau ?" },
+  { emoji: "🎀", text: "Les rennes du Père Noël sont… neuf avec Rudolph." },
+  { emoji: "🔔", text: "Envoie une photo de ta déco à la famille." },
+  { emoji: "🪧", text: "Sainte Lucie : la lumière revient." },
+  { emoji: "🐶", text: "Une clémentine, une vraie tradition." },
+  { emoji: "🕯️", text: "Écharpe et bonnet : balade dans les illuminations." },
+  { emoji: "🧣", text: "Soirée jeux de société en famille." },
+  { emoji: "🚂", text: "Pain d'épices du jour, à partager." },
+  { emoji: "🍒", text: "Une semaine avant Noël !" },
+  { emoji: "💡", text: "Dernier délai pour emballer les cadeaux." },
+  { emoji: "🎁", text: "Concours du plus beau paquet cadeau." },
   { emoji: "❄️", text: "Solstice d'hiver : la nuit la plus longue." },
   { emoji: "🍫", text: "Une truffe au chocolat pour chacun." },
   { emoji: "🚗", text: "Tout le monde est en route ? Bon voyage !" },
@@ -71,11 +74,12 @@ export default function AdventCalendar({ onClose }: { onClose?: () => void }) {
     } catch {}
   }, []);
 
-  // Jour "réel" en décembre ; en dehors de décembre, mode aperçu avec un curseur.
+  // Jour "réel" en décembre. En dehors de décembre : en développement, mode aperçu avec
+  // un curseur ; en production, rien ne s'ouvre avant le 1er décembre.
   const isDecember = now?.getMonth() === 11;
   const isAfter = now ? now > new Date(now.getFullYear(), 11, 24, 23, 59) : false;
-  const today = isDecember ? Math.min(now!.getDate(), 24) : isAfter ? 24 : previewDay;
-  const preview = now !== null && !isDecember;
+  const preview = now !== null && !isDecember && process.env.NODE_ENV !== "production";
+  const today = isDecember ? Math.min(now!.getDate(), 24) : isAfter ? 24 : preview ? previewDay : 0;
 
   const open = (day: number) => {
     if (day > today) {
@@ -110,7 +114,7 @@ export default function AdventCalendar({ onClose }: { onClose?: () => void }) {
       )}
       <header className="av-head">
         <h1>Calendrier de l&apos;Avent</h1>
-        <p>{now ? `Case du jour : ${today} décembre` : " "}</p>
+        <p>{!now ? " " : today > 0 ? `Case du jour : ${today} décembre` : "Première case le 1er décembre !"}</p>
       </header>
 
       {preview && (
@@ -142,10 +146,13 @@ export default function AdventCalendar({ onClose }: { onClose?: () => void }) {
               aria-label={`${day} décembre${locked ? " (pas encore)" : ""}`}
               className={`av-cell ${isOpen ? "is-open" : ""} ${isToday ? "is-today" : ""} ${
                 shaking === day ? "is-shaking" : ""
-              } ${locked ? "is-locked" : ""} ${day === 24 ? "is-big" : ""}`}
+              } ${locked ? "is-locked" : ""}`}
             >
               <span className="av-inner">
-                <span className="av-back">{SURPRISES[day - 1].emoji}</span>
+                {/* miniature de l'objet (dessinée seulement une fois la case ouverte) ; sinon l'emoji */}
+                <span className="av-back">
+                  {hasGiftThumb(day) ? isOpen && <GiftThumb day={day} className="av-thumb" /> : SURPRISES[day - 1].emoji}
+                </span>
                 <span className={`av-door bg-gradient-to-br ${COLORS[i % COLORS.length]}`}>
                   <span className="av-num">{day}</span>
                 </span>
@@ -158,7 +165,11 @@ export default function AdventCalendar({ onClose }: { onClose?: () => void }) {
       {sheet !== null && (
         <div className="av-sheet-bg" onClick={() => setSheet(null)}>
           <div className="av-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="av-sheet-emoji">{SURPRISES[sheet - 1].emoji}</div>
+            {hasGiftThumb(sheet) ? (
+              <GiftThumb day={sheet} className="av-sheet-thumb" />
+            ) : (
+              <div className="av-sheet-emoji">{SURPRISES[sheet - 1].emoji}</div>
+            )}
             <div className="av-sheet-day">{sheet} décembre</div>
             {READY_GIFT_DAYS.includes(sheet) ? (
               <>
@@ -256,10 +267,6 @@ export default function AdventCalendar({ onClose }: { onClose?: () => void }) {
           perspective: 600px;
           -webkit-tap-highlight-color: transparent;
         }
-        .av-cell.is-big {
-          grid-column: span 2;
-          aspect-ratio: auto;
-        }
         .av-inner {
           position: relative;
           display: block;
@@ -351,6 +358,28 @@ export default function AdventCalendar({ onClose }: { onClose?: () => void }) {
           font-size: 0.9rem;
           color: #8a6440;
           font-style: italic;
+        }
+        .av-thumb,
+        .av-sheet-thumb {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .av-thumb {
+          position: absolute;
+          inset: 10%;
+        }
+        .av-sheet-thumb {
+          width: 8rem;
+          height: 8rem;
+          margin: 0 auto;
+        }
+        .av-thumb svg,
+        .av-sheet-thumb svg {
+          display: block;
+          width: 100%;
+          height: 100%;
+          filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.35));
         }
         .av-sheet-emoji {
           font-size: 4rem;

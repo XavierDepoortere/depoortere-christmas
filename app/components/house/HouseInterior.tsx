@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { rng } from "@/lib/rng";
+import { playEffect, useAmbience } from "@/lib/sound";
 import SleighShape from "../village/SleighShape";
 import RoomViewport from "./RoomViewport";
 import { GoldFrame } from "./Painting";
+import { TreeBody, TreeGlow, TreeOrnaments, TreeStar } from "./IndoorTreeArt";
 
 // Salon de la maison familiale, dessiné dans un repère x∈[-100, 1100] × y∈[0, 800].
 //   lampadaire + fauteuil (chat) | fenêtre | cheminée (tableau, coupe) | fenêtre | grand sapin + cadeaux
@@ -61,64 +63,19 @@ function Gift({ x, y, w, h, c, dark, r }: GiftProps) {
   );
 }
 
-const TREE_TRANSFORM = `translate(${TREE.cx} ${TREE.base}) scale(${TREE.scale}) translate(${-TREE.cx} ${-TREE.base})`;
-const TREE_TIERS = [
-  { y: TREE.base - 70, half: 82, h: 95 },
-  { y: TREE.base - 135, half: 66, h: 90 },
-  { y: TREE.base - 195, half: 50, h: 80 },
-  { y: TREE.base - 245, half: 32, h: 65 },
-];
-const TREE_BALLS = [
-  [-45, 85, "#c0161f"],
-  [38, 95, "#ffd166"],
-  [-10, 115, "#4fc3f7"],
-  [50, 80, "#f4f8ff"],
-  [-30, 160, "#ffd166"],
-  [25, 170, "#c0161f"],
-  [-5, 215, "#f4f8ff"],
-  [15, 250, "#4fc3f7"],
-  [-60, 80, "#4fc3f7"],
-  [5, 140, "#f4f8ff"],
-] as const;
-const TREE_STAR = (() => {
-  const { cx, base } = TREE;
-  return `${cx},${base - 333} ${cx + 6},${base - 318} ${cx + 22},${base - 318} ${cx + 9},${base - 308} ${cx + 14},${base - 292} ${cx},${base - 302} ${cx - 14},${base - 292} ${cx - 9},${base - 308} ${cx - 22},${base - 318} ${cx - 6},${base - 318}`;
-})();
+// le dessin du sapin est partagé avec la cuisine (IndoorTreeArt, repère local : bas du pot en 0,0)
+const TREE_TRANSFORM = `translate(${TREE.cx} ${TREE.base}) scale(${TREE.scale})`;
 
 // Corps du sapin (s'assombrit avec la pièce) ; un toucher allume / éteint ses lumières.
 function IndoorTree({ lit, onToggle }: { lit: boolean; onToggle: () => void }) {
-  const { cx, base } = TREE;
   return (
     <g transform={TREE_TRANSFORM}>
-      <rect x={cx - 9} y={base - 70} width={18} height={40} fill="#5a3418" />
-      <path d={`M${cx - 30} ${base - 36} h60 l-7 40 h-46z`} fill="#8f0f17" />
-      <rect x={cx - 33} y={base - 40} width={66} height={9} rx={3} fill="#e0b04a" />
-      <g transform="translate(0 22)">
-        {TREE_TIERS.map((t, k) => (
-          <g key={k}>
-            <polygon points={`${cx},${t.y - t.h} ${cx - t.half},${t.y} ${cx + t.half},${t.y}`} fill="#176b45" />
-            <polygon points={`${cx},${t.y - t.h} ${cx + t.half},${t.y} ${cx},${t.y}`} fill="#125a39" />
-          </g>
-        ))}
-        <path
-          d={`M${cx - 60} ${base - 110} Q ${cx} ${base - 85} ${cx + 58} ${base - 118} M${cx - 44} ${base - 172} Q ${cx} ${base - 150} ${cx + 42} ${base - 178}`}
-          stroke={lit ? "#e0b04a" : "#7a6330"}
-          strokeWidth="3"
-          fill="none"
-          strokeDasharray="1 7"
-          strokeLinecap="round"
-        />
-        {TREE_BALLS.map(([dx, dy, col], k) => (
-          <g key={k}>
-            <circle cx={cx + dx} cy={base - dy} r={6} fill={col} opacity={lit ? 1 : 0.45} />
-            <circle cx={cx + dx - 2} cy={base - dy - 2} r={1.6} fill="rgba(255,255,255,0.7)" />
-          </g>
-        ))}
-        <polygon points={TREE_STAR} fill={lit ? "#ffd166" : "#8a7340"} />
-      </g>
+      <TreeBody />
+      <TreeOrnaments lit={lit} />
+      <TreeStar lit={lit} />
       <rect
-        x={cx - 85}
-        y={base - 320}
+        x={-85}
+        y={-320}
         width={170}
         height={300}
         fill="transparent"
@@ -133,21 +90,28 @@ function IndoorTree({ lit, onToggle }: { lit: boolean; onToggle: () => void }) {
 
 // Lumières du sapin (dessinées par-dessus l'obscurité)
 function TreeLights() {
-  const { cx, base } = TREE;
   return (
     <g transform={TREE_TRANSFORM}>
-      <g transform="translate(0 22)">
-        {TREE_BALLS.map(([dx, dy, col], k) => (
-          <circle key={k} cx={cx + dx} cy={base - dy} r={6} fill={col} className="hi-ball" filter="url(#hi-softglow)" style={{ animationDelay: `${k * 0.3}s` }} />
-        ))}
-        <polygon points={TREE_STAR} fill="#ffd166" filter="url(#hi-softglow)" />
-      </g>
+      <TreeGlow filter="url(#hi-softglow)" twinkleClass="hi-ball" />
     </g>
   );
 }
 
 // Fauteuil à oreilles capitonné, avec un chat roux endormi dessus.
+// Un clic le réveille : il relève la tête, ouvre les yeux, miaule, puis se rendort.
 function Armchair() {
+  const [awake, setAwake] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  const wake = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    playEffect("miaou", true);
+    setAwake(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setAwake(false), 3500);
+  };
   return (
     <g>
       <ellipse cx="100" cy="640" rx="95" ry="10" fill="rgba(0,0,0,0.3)" />
@@ -189,7 +153,7 @@ function Armchair() {
       </g>
 
       {/* chat roux endormi, roulé en boule */}
-      <g className="hi-cat">
+      <g className={`hi-cat ${awake ? "is-awake" : ""}`}>
         <path className="hi-cat-tail" d="M132 548 Q 150 560 120 566 Q 80 570 64 556" stroke="#d9772e" strokeWidth="9" fill="none" strokeLinecap="round" />
         <ellipse cx="102" cy="538" rx="36" ry="18" fill="#e8903f" />
         <path d="M86 524 q4 12 0 26 M100 521 q4 14 0 30 M114 523 q4 12 0 26" stroke="#c96a22" strokeWidth="4" fill="none" strokeLinecap="round" />
@@ -197,17 +161,122 @@ function Armchair() {
           <circle cx="72" cy="534" r="15" fill="#e8903f" />
           <path d="M60 526 l2 -14 l9 9z M78 521 l9 -9 l2 14z" fill="#e8903f" />
           <path d="M63 524 l1.5 -7 l4.5 4.5z M81 520 l4.5 -4.5 l1.5 7z" fill="#f6b8a0" />
-          <path d="M64 535 q4 3 8 0 M76 535 q4 3 8 0" stroke="#5a2e10" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-          <path d="M72 539 l-2 2 h4z" fill="#d46a6a" />
+          {awake ? (
+            <g>
+              {/* yeux ouverts (verts, pupilles fendues) + bouche ouverte qui miaule */}
+              {[66, 78].map((ex) => (
+                <g key={ex}>
+                  <path d={`M${ex - 4.5} 533 Q${ex} 528 ${ex + 4.5} 533 Q${ex} 538 ${ex - 4.5} 533Z`} fill="#b8e04a" stroke="#5a2e10" strokeWidth="0.8" />
+                  <ellipse cx={ex} cy="533" rx="0.9" ry="2.6" fill="#1a1a08" />
+                  <circle cx={ex - 1.4} cy="531.8" r="0.7" fill="#fff" />
+                </g>
+              ))}
+              <path d="M72 539 l-2 2 h4z" fill="#d46a6a" />
+              <path d="M68 542.5 Q72 549 76 542.5 Q72 544 68 542.5Z" fill="#7a2020" />
+              <path d="M70.5 545 Q72 546.5 73.5 545" stroke="#e88a8a" strokeWidth="1" fill="none" />
+            </g>
+          ) : (
+            <g>
+              <path d="M64 535 q4 3 8 0 M76 535 q4 3 8 0" stroke="#5a2e10" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+              <path d="M72 539 l-2 2 h4z" fill="#d46a6a" />
+            </g>
+          )}
           <path d="M58 540 h-8 M58 543 l-7 2 M86 540 h8 M86 543 l7 2" stroke="#fff" strokeWidth="0.8" opacity="0.8" />
         </g>
         <path d="M80 552 q6 4 14 2" stroke="#f3b27a" strokeWidth="5" fill="none" strokeLinecap="round" />
+        {/* zone de clic sur le chat */}
+        <rect x="54" y="508" width="92" height="64" fill="transparent" className="hi-cat-hit" onClick={wake} role="button" aria-label="Chat" />
       </g>
-      {["z", "z", "Z"].map((t, k) => (
+      {!awake && ["z", "z", "Z"].map((t, k) => (
         <text key={k} x={58 + k * 6} y={510 - k * 4} className="hi-zzz" style={{ animationDelay: `${k * 1.1}s` }} fontSize={10 + k * 3} fontWeight="700" fill="#fff">
           {t}
         </text>
       ))}
+    </g>
+  );
+}
+
+// Tourne-disque sur son meuble à vinyles, sous la fenêtre de droite (entre la cheminée et le sapin).
+// Éteint au départ ; un clic pose le diamant et joue « Douce nuit » en boucle, un autre clic l'arrête.
+const SLEEVES = ["#c0161f", "#1f6b45", "#e0b04a", "#2a5f9e", "#f4ead6", "#8e0f17", "#3a7bc4", "#d8a84a"];
+function RecordPlayer() {
+  const [on, setOn] = useState(false);
+  useAmbience("vinyle", on);
+  const toggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    playEffect("interrupteur", !on);
+    setOn(!on);
+  };
+  const RX = 732; // centre du plateau
+  const RY = 534;
+  return (
+    <g className="hi-player" onClick={toggle} role="button" aria-label={on ? "Arrêter le tourne-disque" : "Écouter un disque"}>
+      <defs>
+        <linearGradient id="hi-teak" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#5a2e12" />
+          <stop offset="0.35" stopColor="#9a5a2a" />
+          <stop offset="0.7" stopColor="#7a4420" />
+          <stop offset="1" stopColor="#4a240c" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="740" cy="624" rx="80" ry="7" fill="rgba(0,0,0,0.3)" />
+      {/* meuble à vinyles : pieds compas, deux casiers remplis de pochettes */}
+      <path d="M684 610 l-6 16 h5 l7 -16z M796 610 l6 16 h-5 l-7 -16z" fill="#3a1c08" />
+      <rect x="668" y="556" width="144" height="56" rx="3" fill="url(#hi-teak)" />
+      <rect x="668" y="556" width="144" height="3" fill="#b8784a" />
+      {[674, 742].map((bx) => (
+        <g key={bx}>
+          <rect x={bx} y="563" width="64" height="44" rx="2" fill="#2a140a" />
+          {SLEEVES.map((col, k) => (
+            <rect key={k} x={bx + 3 + k * 7.4} y={566 + (k % 3)} width="6" height={40 - (k % 3)} rx="0.8" fill={col} opacity="0.92" />
+          ))}
+        </g>
+      ))}
+      {/* socle du tourne-disque */}
+      <path d="M676 540 H788 L792 546 V556 H672 V546Z" fill="#6b3a18" />
+      <path d="M672 546 H792" stroke="#b8784a" strokeWidth="1" />
+      <rect x="674" y="548" width="116" height="7" fill="url(#hi-teak)" />
+      <circle cx="770" cy="551.5" r="2.4" fill="#d8c8a0" />
+      <circle cx="780" cy="551.5" r="2.4" fill="#d8c8a0" />
+      <circle cx="684" cy="551.5" r="1.6" fill={on ? "#ff4a3a" : "#5a1a10"} />
+      {/* plateau + disque vu de biais : on écrase un disque rond qui tourne */}
+      <ellipse cx={RX} cy={RY + 6} rx="42" ry="7" fill="#2a2a2a" />
+      <g transform={`translate(${RX} ${RY + 4}) scale(1 0.17)`}>
+        <g className={`hi-record ${on ? "is-spinning" : ""}`}>
+          <circle r="38" fill="#141414" />
+          {[33, 28, 23, 18].map((r) => (
+            <circle key={r} r={r} fill="none" stroke="#2c2c2c" strokeWidth="1.2" />
+          ))}
+          <circle r="12" fill="#c0161f" />
+          <path d="M-8 -3 H8 M-6 3 H6" stroke="#ffd166" strokeWidth="1.6" />
+          <circle r="1.6" fill="#ddd" />
+          {/* reflet qui tourne avec le disque */}
+          <path d="M14 -30 A33 33 0 0 1 30 -14" stroke="rgba(255,255,255,0.35)" strokeWidth="4" fill="none" />
+          <path d="M-14 30 A33 33 0 0 1 -30 14" stroke="rgba(255,255,255,0.2)" strokeWidth="4" fill="none" />
+        </g>
+      </g>
+      {/* bras : au repos sur son support à droite, ou posé sur le disque quand il joue */}
+      <rect x="777" y="541" width="6" height="4" rx="1" fill="#6a6a6a" />
+      <circle cx="784" cy="534" r="4.5" fill="#bfbfbf" stroke="#6a6a6a" strokeWidth="1" />
+      <circle cx="784" cy="534" r="1.6" fill="#6a6a6a" />
+      {on ? (
+        <g>
+          <path d="M784 534 Q776 531 758 535" stroke="#d8d8d8" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+          <rect x="751" y="533" width="9" height="4.5" rx="1" fill="#4a4a4a" />
+        </g>
+      ) : (
+        <g>
+          <path d="M784 534 Q783 539 780 543" stroke="#d8d8d8" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+          <rect x="776" y="542" width="8" height="4.5" rx="1" fill="#4a4a4a" />
+        </g>
+      )}
+      {/* notes de musique */}
+      {on &&
+        ["♪", "♫", "♪"].map((n, k) => (
+          <text key={k} x={712 + k * 16} y="512" fontSize={14 + (k % 2) * 3} fill="#f4ead6" className="hi-note" style={{ animationDelay: `${k * 1.3}s` }}>
+            {n}
+          </text>
+        ))}
     </g>
   );
 }
@@ -235,6 +304,7 @@ function FloorLampLight() {
 }
 
 function Fire({ on }: { on: boolean }) {
+  useAmbience("feu", on); // crépitement tant que le feu est allumé
   const sparks = useMemo(() => {
     const r = rng(7);
     return Array.from({ length: 10 }, () => ({
@@ -370,13 +440,17 @@ export default function HouseInterior({
   type LightKey = keyof typeof lights;
   const toggle = (k: LightKey) => (e?: React.MouseEvent) => {
     e?.stopPropagation();
+    // clic d'interrupteur pour le lampadaire et la lampe du tableau
+    if (k === "floor" || k === "picture") playEffect("interrupteur", !lights[k]);
     setLights((l) => ({ ...l, [k]: !l[k] }));
   };
 
   // Rideaux : [fenêtre][côté gauche, côté droit] → fermé ?
   const [closed, setClosed] = useState<boolean[][]>(WINDOWS.map(() => [false, false]));
-  const toggleCurtain = (win: number, side: 0 | 1) =>
+  const toggleCurtain = (win: number, side: 0 | 1) => {
+    playEffect("rideau", closed[win][side]); // fermé → on l'ouvre
     setClosed((c) => c.map((w, i) => (i === win ? w.map((v, s) => (s === side ? !v : v)) : w)));
+  };
 
   // Part de lumière de chaque source ; une fenêtre n'éclaire plus quand ses deux rideaux sont fermés.
   const WEIGHTS = { fire: 0.28, tree: 0.16, candle0: 0.05, candle1: 0.05, picture: 0.08, floor: 0.14, window: 0.12 };
@@ -750,6 +824,8 @@ export default function HouseInterior({
             <polygon className="hi-glint" points="22,10 25,18 33,21 25,24 22,32 19,24 11,21 19,18" fill="#fff" />
           </g>
 
+          <RecordPlayer />
+
           {/* grand sapin + cadeaux (droite) */}
           <IndoorTree lit={lights.tree} onToggle={toggle("tree")} />
           {GIFTS.map((g, k) => (
@@ -910,6 +986,44 @@ export default function HouseInterior({
         @keyframes hi-breathe {
           0%, 100% { transform: scale(1, 1); }
           50% { transform: scale(1.02, 1.06); }
+        }
+        .hi-player {
+          cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .hi-record.is-spinning {
+          animation: hi-spin 1.8s linear infinite;
+        }
+        @keyframes hi-spin {
+          to { transform: rotate(360deg); }
+        }
+        .hi-note {
+          opacity: 0;
+          animation: hi-note 3.9s ease-out infinite;
+        }
+        @keyframes hi-note {
+          0% { transform: translate(0, 0) rotate(0deg); opacity: 0; }
+          15% { opacity: 0.85; }
+          100% { transform: translate(-10px, -50px) rotate(-12deg); opacity: 0; }
+        }
+        .hi-cat-hit {
+          cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .hi-cat-head {
+          transform-box: fill-box;
+          transform-origin: 80% 90%;
+          transition: transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
+        }
+        .hi-cat.is-awake .hi-cat-head {
+          transform: translate(-2px, -9px) rotate(-12deg);
+        }
+        .hi-cat.is-awake .hi-cat-tail {
+          animation: hi-tail-awake 0.8s ease-in-out infinite alternate;
+        }
+        @keyframes hi-tail-awake {
+          from { transform: rotate(-8deg); }
+          to { transform: rotate(6deg); }
         }
         .hi-cat-tail {
           transform-box: fill-box;

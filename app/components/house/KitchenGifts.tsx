@@ -1,12 +1,16 @@
 "use client";
 
 import SleighShape from "../village/SleighShape";
+import { TreeBody, TreeOrnaments, TreeStar as TreeStarShape } from "./IndoorTreeArt";
 import {
   BellsArt,
   BowArt,
+  CandyJarArt,
+  GingerbreadHouseArt,
   MittArt,
   CranberryGarlandArt,
   LanternArt,
+  MiniSnowGlobeArt,
   NutcrackerArt,
   PlushSnowmanArt,
   PuppyArt,
@@ -28,7 +32,7 @@ const WIN = { x: 145, y: 190, w: 180, h: 240 };
 const WIN_MID = WIN.y + WIN.h * 0.5;
 
 // Dossiers des chaises (doit correspondre à Table() dans KitchenInterior)
-const CHAIRS = [770, 960];
+const CHAIRS = [778, 972];
 
 
 const GIFTS: Record<number, () => React.ReactNode> = {
@@ -78,17 +82,11 @@ const GIFTS: Record<number, () => React.ReactNode> = {
     </g>
   ),
 
-  // 8 — boule à neige (étagère basse, à côté du calendrier) — cliquable : gros plan interactif
+  // 8 — boule à neige (étagère basse, à droite du calendrier) — cliquable : gros plan interactif
   8: () => (
-    <g>
-      <rect x="760" y="333" width="22" height="7" rx="2" fill="#7a4a26" />
-      <circle cx="771" cy="322" r="11" fill="rgba(200,225,255,0.45)" stroke="#e8f4ff" strokeWidth="1.2" />
-      <path d="M763 328 q8 -3 16 0 v2 h-16z" fill="#fff" />
-      <polygon points="771,313 766,326 776,326" fill="#1b7049" />
-      <circle cx="767" cy="318" r="1" fill="#fff" />
-      <circle cx="775" cy="316" r="0.8" fill="#fff" />
-      <circle cx="767" cy="317" r="2.4" fill="rgba(255,255,255,0.6)" />
-    </g>
+    <svg x="919" y="295" width="41.5" height="45" viewBox="0 0 120 130">
+      <MiniSnowGlobeArt />
+    </svg>
   ),
 
   // 9 — cartes de vœux sur une ficelle, au-dessus de la table — cliquable : gros plan
@@ -177,7 +175,7 @@ const GIFTS: Record<number, () => React.ReactNode> = {
 
   // 17 — petit train qui tourne sur un circuit ovale, au sol entre la table et le sapin — cliquable : gros plan
   17: () => (
-    <svg x="1072" y="652.8" width="240" height="131.2" viewBox="0 0 300 164">
+    <svg x="1088.5" y="592" width="195" height="106.6" viewBox="0 0 300 164">
       <TrainArt />
     </svg>
   ),
@@ -196,33 +194,33 @@ const GIFTS: Record<number, () => React.ReactNode> = {
     </svg>
   ),
 
-  // 20 — (idée en réserve) tablier de Noël accroché entre la fenêtre et la gazinière
+  // 20 — pot de sucres d'orge (étagère haute, à gauche) — cliquable : gros plan
   20: () => (
-    <g>
-      <circle cx="356" cy="292" r="3" fill="#a87444" />
-      <path d="M350 294 q6 8 12 0" stroke="#f4f8ff" strokeWidth="2" fill="none" />
-      <path d="M346 300 h20 l3 22 q14 2 12 60 h-50 q-2 -58 12 -60z" fill="#c0161f" />
-      <path d="M333 382 h48" stroke="#f4f8ff" strokeWidth="4" />
-      <rect x="346" y="340" width="20" height="16" rx="2" fill="#f4f8ff" />
-      <path d="M356 344 l-4 -3 m4 3 l4 -3 m-4 3 v-4" stroke="#1f6b45" strokeWidth="1.6" strokeLinecap="round" />
-      <circle cx="355" cy="346" r="1.6" fill="#d01c2a" />
-    </g>
+    <svg x="774" y="178" width="48" height="72" viewBox="0 0 100 150">
+      <CandyJarArt />
+    </svg>
   ),
 
+  // 21 — maison en pain d'épices sur sa planche (plan de travail, sous les casseroles) — cliquable : gros plan
+  21: () => (
+    <svg x="-14" y="394" width="144" height="126" viewBox="0 0 160 140">
+      <GingerbreadHouseArt />
+    </svg>
+  ),
 
   // 23 — biscuits et verre de lait pour le Père Noël (table, premier plan)
   23: () => (
     <g>
-      <ellipse cx="848" cy="568" rx="24" ry="5" fill="#f4f8ff" stroke="#c0161f" strokeWidth="1.5" />
-      {[838, 848, 858].map((cx, k) => (
+      <ellipse cx="862" cy="568" rx="24" ry="5" fill="#f4f8ff" stroke="#c0161f" strokeWidth="1.5" />
+      {[852, 862, 872].map((cx, k) => (
         <g key={cx}>
           <ellipse cx={cx} cy={564 - (k === 1 ? 3 : 0)} rx="8" ry="3.5" fill="#c98a4a" />
           <circle cx={cx - 2} cy={563 - (k === 1 ? 3 : 0)} r="1" fill="#5a2e14" />
           <circle cx={cx + 3} cy={565 - (k === 1 ? 3 : 0)} r="1" fill="#5a2e14" />
         </g>
       ))}
-      <path d="M878 546 h12 l-1.5 24 h-9z" fill="#fbfbfb" stroke="#d6e2ee" strokeWidth="1" />
-      <path d="M879 552 h10" stroke="#e8eef5" strokeWidth="1" />
+      <path d="M892 546 h12 l-1.5 24 h-9z" fill="#fbfbfb" stroke="#d6e2ee" strokeWidth="1" />
+      <path d="M893 552 h10" stroke="#e8eef5" strokeWidth="1" />
     </g>
   ),
 
@@ -271,77 +269,31 @@ const GIFTS: Record<number, () => React.ReactNode> = {
 // Sapin de la cuisine (case 1), décoré par la case 2
 const KITCHEN_TREE = { cx: 1400, base: 650, scale: 1.5 };
 
-// Décorations du sapin (case 2), identiques à celles du salon sans l'étoile (même repère que BareTree)
-function TreeDecorations({ cx, base, scale }: { cx: number; base: number; scale: number }) {
-  const balls = [
-    [-45, 85, "#c0161f"],
-    [38, 95, "#ffd166"],
-    [-10, 115, "#4fc3f7"],
-    [50, 80, "#f4f8ff"],
-    [-30, 160, "#ffd166"],
-    [25, 170, "#c0161f"],
-    [-5, 215, "#f4f8ff"],
-    [15, 250, "#4fc3f7"],
-    [-60, 80, "#4fc3f7"],
-    [5, 140, "#f4f8ff"],
-  ] as const;
+// Le sapin de la cuisine est le même que celui du salon (IndoorTreeArt) : nu (case 1),
+// puis décoré (case 2), puis coiffé de son étoile (case 3).
+type TreeAt = { cx: number; base: number; scale: number };
+const treeAt = ({ cx, base, scale }: TreeAt) => `translate(${cx} ${base}) scale(${scale})`;
+
+function BareTree(p: TreeAt) {
   return (
-    <g transform={`translate(${cx} ${base}) scale(${scale}) translate(${-cx} ${-base})`}>
-      <g transform="translate(0 22)">
-        <path
-          d={`M${cx - 60} ${base - 110} Q ${cx} ${base - 85} ${cx + 58} ${base - 118} M${cx - 44} ${base - 172} Q ${cx} ${base - 150} ${cx + 42} ${base - 178}`}
-          stroke="#e0b04a"
-          strokeWidth="3"
-          fill="none"
-          strokeDasharray="1 7"
-          strokeLinecap="round"
-        />
-        {balls.map(([dx, dy, col], k) => (
-          <g key={k}>
-            <circle cx={cx + dx} cy={base - dy} r={6} fill={col} className="kg-twinkle" style={{ animationDelay: `${k * 0.3}s` }} />
-            <circle cx={cx + dx - 2} cy={base - dy - 2} r={1.6} fill="rgba(255,255,255,0.7)" />
-          </g>
-        ))}
-      </g>
+    <g transform={treeAt(p)}>
+      <TreeBody />
     </g>
   );
 }
 
-// Étoile au sommet du sapin (case 3)
-function TreeStar({ cx, base, scale }: { cx: number; base: number; scale: number }) {
-  const star = `${cx},${base - 333} ${cx + 6},${base - 318} ${cx + 22},${base - 318} ${cx + 9},${base - 308} ${cx + 14},${base - 292} ${cx},${base - 302} ${cx - 14},${base - 292} ${cx - 9},${base - 308} ${cx - 22},${base - 318} ${cx - 6},${base - 318}`;
+function TreeDecorations(p: TreeAt) {
   return (
-    <g transform={`translate(${cx} ${base}) scale(${scale}) translate(${-cx} ${-base})`}>
-      <g transform="translate(0 22)">
-        <polygon points={star} fill="#ffd166" filter="url(#kg-glow)" className="kg-treestar" />
-      </g>
+    <g transform={treeAt(p)}>
+      <TreeOrnaments twinkleClass="kg-twinkle" />
     </g>
   );
 }
 
-// Même sapin que dans le salon (mêmes étages, tronc et pot), mais sans boules,
-// guirlande ni étoile : il sera décoré au fil des cases.
-function BareTree({ cx, base, scale }: { cx: number; base: number; scale: number }) {
-  const tiers = [
-    { y: base - 70, half: 82, h: 95 },
-    { y: base - 135, half: 66, h: 90 },
-    { y: base - 195, half: 50, h: 80 },
-    { y: base - 245, half: 32, h: 65 },
-  ];
+function TreeStar(p: TreeAt) {
   return (
-    <g transform={`translate(${cx} ${base}) scale(${scale}) translate(${-cx} ${-base})`}>
-      <ellipse cx={cx} cy={base + 5} rx={40} ry={5} fill="rgba(0,0,0,0.25)" />
-      <rect x={cx - 9} y={base - 70} width={18} height={40} fill="#5a3418" />
-      <path d={`M${cx - 30} ${base - 36} h60 l-7 40 h-46z`} fill="#8f0f17" />
-      <rect x={cx - 33} y={base - 40} width={66} height={9} rx={3} fill="#e0b04a" />
-      <g transform="translate(0 22)">
-        {tiers.map((t, k) => (
-          <g key={k}>
-            <polygon points={`${cx},${t.y - t.h} ${cx - t.half},${t.y} ${cx + t.half},${t.y}`} fill="#176b45" />
-            <polygon points={`${cx},${t.y - t.h} ${cx + t.half},${t.y} ${cx},${t.y}`} fill="#125a39" />
-          </g>
-        ))}
-      </g>
+    <g transform={treeAt(p)}>
+      <TreeStarShape filter="url(#kg-glow)" className="kg-treestar" />
     </g>
   );
 }
@@ -354,7 +306,7 @@ const INSPECTABLE: Record<number, Zone[]> = {
   5: [[298, 454, 56, 66]],
   6: [[914, 168, 66, 88]],
   7: [[484, 324, 40, 54]],
-  8: [[748, 298, 46, 46]],
+  8: [[916, 292, 48, 50]],
   9: [[728, 382, 304, 56]],
   10: [[846, 158, 42, 94]],
   11: CHAIRS.map((cx): Zone => [cx - 26, 460, 52, 46]),
@@ -363,9 +315,11 @@ const INSPECTABLE: Record<number, Zone[]> = {
   14: [[786, 632, 140, 78]],
   15: [[270, 380, 40, 56]],
   16: [[470, 536, 40, 38]],
-  17: [[1072, 666, 240, 100]],
+  17: [[1088, 600, 195, 82]],
   18: [[755, 340, 240, 36]],
   // cadre de la fenêtre seulement (pas la vitre : les clochettes et la lanterne restent cliquables)
+  20: [[774, 178, 48, 72]],
+  21: [[-12, 398, 140, 122]],
   19: [
     [130, 186, 18, 244],
     [322, 186, 18, 244],

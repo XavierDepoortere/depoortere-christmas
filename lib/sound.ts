@@ -1,0 +1,609 @@
+"use client";
+
+import { useEffect, useSyncExternalStore } from "react";
+
+// Sons d'ambiance générés en Web Audio (aucun fichier à télécharger).
+//
+// Contrainte des navigateurs : aucun son avant le premier geste (clic, toucher, touche).
+// Le contexte audio est donc créé « suspendu » et réveillé au premier geste sur la page ;
+// comme on entre dans les pièces en cliquant sur une porte, le son est prêt à l'arrivée.
+
+export const MUTE_KEY = "son-coupe";
+const MASTER = 0.7;
+
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+let noise: AudioBuffer | null = null;
+let muted = false;
+const listeners = new Set<() => void>();
+
+function audio() {
+  if (ctx) return ctx;
+  const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AC) return null;
+  ctx = new AC();
+  master = ctx.createGain();
+  master.gain.value = muted ? 0 : MASTER;
+  master.connect(ctx.destination);
+  // 2 s de bruit blanc, réutilisées par tous les sons
+  noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const d = noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return ctx;
+}
+
+if (typeof window !== "undefined") {
+  try {
+    muted = localStorage.getItem(MUTE_KEY) === "1";
+  } catch {}
+  // réveil au premier geste (et à chaque geste tant que le navigateur n'a pas accepté)
+  const unlock = () => {
+    const c = audio();
+    if (c && c.state !== "running" && !document.hidden) void c.resume();
+  };
+  for (const ev of ["pointerdown", "keydown", "touchend"]) window.addEventListener(ev, unlock, { capture: true, passive: true });
+  // page cachée : on met en pause (batterie), on reprend en revenant
+  document.addEventListener("visibilitychange", () => {
+    if (!ctx) return;
+    if (document.hidden) void ctx.suspend();
+    else void ctx.resume();
+  });
+}
+
+export function setMuted(m: boolean) {
+  muted = m;
+  try {
+    localStorage.setItem(MUTE_KEY, m ? "1" : "0");
+  } catch {}
+  if (ctx && master) master.gain.setTargetAtTime(m ? 0 : MASTER, ctx.currentTime, 0.08);
+  listeners.forEach((f) => f());
+}
+
+export function useMuted() {
+  return useSyncExternalStore(
+    (f) => {
+      listeners.add(f);
+      return () => listeners.delete(f);
+    },
+    () => muted,
+    () => false,
+  );
+}
+
+// --------------------------------------------------------------------------- outils
+// Planifie des événements sonores un peu en avance (horloge audio), sans dériver.
+function scheduler(c: AudioContext, next: (t: number) => number, first: number) {
+  let t = c.currentTime + first;
+  const id = setInterval(() => {
+    // tant que le contexte est suspendu, currentTime n'avance pas : rien ne s'accumule
+    while (t < c.currentTime + 0.3) {
+      if (t < c.currentTime) t = c.currentTime + 0.02;
+      t += next(t);
+    }
+  }, 100);
+  return () => clearInterval(id);
+}
+
+// rafale de bruit filtré (clic, crépitement), enveloppe exponentielle
+function burst(c: AudioContext, out: AudioNode, t: number, o: { freq: number; q: number; gain: number; decay: number; type?: BiquadFilterType }) {
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  const f = c.createBiquadFilter();
+  f.type = o.type ?? "bandpass";
+  f.frequency.value = o.freq;
+  f.Q.value = o.q;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(o.gain, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + o.decay);
+  src.connect(f).connect(g).connect(out);
+  src.start(t, Math.random() * 1.5, o.decay + 0.02);
+}
+
+// fondu d'entrée / de sortie d'une boucle (évite les claquements)
+function bus(c: AudioContext, level: number) {
+  const g = c.createGain();
+  g.gain.value = 0;
+  g.gain.setTargetAtTime(level, c.currentTime, 0.4);
+  g.connect(master!);
+  return {
+    node: g,
+    fadeOut(after: () => void) {
+      g.gain.setTargetAtTime(0, c.currentTime, 0.15);
+      setTimeout(() => {
+        after();
+        g.disconnect();
+      }, 700);
+    },
+  };
+}
+
+// --------------------------------------------------------------------------- tic-tac
+// Une fois par seconde, en alternance « tic » (aigu) / « tac » (plus grave), comme le balancier.
+function startTicking(c: AudioContext) {
+  const out = bus(c, 0.5);
+  let tic = true;
+  const stop = scheduler(
+    c,
+    (t) => {
+      const base = tic ? 3200 : 2500;
+      burst(c, out.node, t, { freq: base, q: 6, gain: 0.35, decay: 0.03 });
+      burst(c, out.node, t + 0.006, { freq: base * 0.55, q: 3, gain: 0.12, decay: 0.05 });
+      tic = !tic;
+      return 1;
+    },
+    0.2,
+  );
+  return () => out.fadeOut(stop);
+}
+
+// --------------------------------------------------------------------------- feu de cheminée
+// Crépitements aléatoires + quelques « pops » de bois, sur un très léger sifflement des flammes.
+// (pas de souffle grave modulé : il sonnait comme des vagues)
+function startFire(c: AudioContext) {
+  const out = bus(c, 0.9);
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  src.loop = true;
+  const hiss = c.createBiquadFilter();
+  hiss.type = "highpass";
+  hiss.frequency.value = 4000;
+  const hissG = c.createGain();
+  hissG.gain.value = 0.012;
+  src.connect(hiss).connect(hissG).connect(out.node);
+  src.start();
+
+  const stop = scheduler(
+    c,
+    (t) => {
+      const r = Math.random();
+      if (r < 0.08) {
+        // pop de bois : plus grave, plus long
+        burst(c, out.node, t, { freq: 700 + Math.random() * 600, q: 1.5, gain: 0.35 + Math.random() * 0.25, decay: 0.08 });
+      } else {
+        burst(c, out.node, t, { freq: 1800 + Math.random() * 3500, q: 1 + Math.random() * 2, gain: 0.05 + Math.random() * 0.2, decay: 0.008 + Math.random() * 0.02 });
+      }
+      // petites salves rapprochées, entrecoupées de silences
+      return Math.random() < 0.7 ? 0.02 + Math.random() * 0.08 : 0.15 + Math.random() * 0.5;
+    },
+    0.3,
+  );
+  return () =>
+    out.fadeOut(() => {
+      stop();
+      src.stop();
+    });
+}
+
+// --------------------------------------------------------------------------- sons ponctuels
+// Interrupteur de lampe : « clic-clac » mécanique (un peu plus aigu à l'allumage)
+function playSwitch(c: AudioContext, on: boolean) {
+  const t = c.currentTime + 0.01;
+  const f = on ? 2600 : 2000;
+  burst(c, master!, t, { freq: f, q: 5, gain: 0.5, decay: 0.025 });
+  burst(c, master!, t + 0.004, { freq: f * 0.4, q: 2, gain: 0.25, decay: 0.04 });
+  burst(c, master!, t + 0.05, { freq: f * 1.3, q: 6, gain: 0.18, decay: 0.015 });
+}
+
+// Rideau : froissement de tissu (souffle filtré qui glisse) + anneaux qui roulent sur la tringle.
+// Dure comme l'animation du rideau (0,7 s) ; à l'ouverture le souffle monte, à la fermeture il descend.
+function playCurtain(c: AudioContext, open: boolean) {
+  const t = c.currentTime + 0.01;
+  const D = 0.7;
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  const bp = c.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.Q.value = 0.8;
+  bp.frequency.setValueAtTime(open ? 900 : 1800, t);
+  bp.frequency.exponentialRampToValueAtTime(open ? 1800 : 900, t + D);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.32, t + 0.08);
+  g.gain.setValueAtTime(0.28, t + D * 0.6);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + D);
+  src.connect(bp).connect(g).connect(master!);
+  src.start(t, Math.random(), D + 0.05);
+  // anneaux métalliques : petits tintements de plus en plus espacés (le rideau ralentit)
+  for (let k = 0, at = t + 0.02, gap = 0.03; k < 6; k++, at += gap, gap *= 1.35) {
+    burst(c, master!, at, { freq: 3800 + Math.random() * 1400, q: 12, gain: 0.12 + Math.random() * 0.08, decay: 0.05 });
+  }
+}
+
+// Miaulement, construit comme une voix : une source riche en harmoniques (onde « glottale »
+// douce, pas une dent de scie brute) passe par deux formants (F1, F2) et par une « bouche »
+// (passe-bas) qui s'ouvre puis se referme : m… → iii → aaa → ou.
+let glottal: PeriodicWave | null = null;
+function playMeow(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  const D = 0.62 + Math.random() * 0.18;
+  const p = 0.92 + Math.random() * 0.18; // chaque miaou un peu différent
+  const at = (f: number) => t + D * f;
+
+  if (!glottal) {
+    const n = 40;
+    const re = new Float32Array(n);
+    const im = new Float32Array(n);
+    for (let k = 1; k < n; k++) im[k] = 1 / Math.pow(k, 1.35);
+    glottal = c.createPeriodicWave(re, im);
+  }
+
+  // hauteur : attaque qui monte vite, plateau, puis chute plaintive ; petit tremblement naturel
+  const o = c.createOscillator();
+  o.setPeriodicWave(glottal);
+  o.frequency.setValueAtTime(430 * p, t);
+  o.frequency.exponentialRampToValueAtTime(700 * p, at(0.22));
+  o.frequency.linearRampToValueAtTime(660 * p, at(0.55));
+  o.frequency.exponentialRampToValueAtTime(380 * p, at(1));
+  const vib = c.createOscillator();
+  vib.frequency.value = 5.5;
+  const vibG = c.createGain();
+  vibG.gain.value = 6;
+  vib.connect(vibG).connect(o.frequency);
+
+  // bouche : fermée (m), grande ouverte (a), puis se referme (ou)
+  const mouth = c.createBiquadFilter();
+  mouth.type = "lowpass";
+  mouth.Q.value = 0.7;
+  mouth.frequency.setValueAtTime(500, t);
+  mouth.frequency.exponentialRampToValueAtTime(4200, at(0.3));
+  mouth.frequency.setValueAtTime(4200, at(0.5));
+  mouth.frequency.exponentialRampToValueAtTime(900, at(1));
+
+  // formants en parallèle (+ un peu de signal direct pour le corps)
+  const mix = c.createGain();
+  const formant = (f: [number, number, number], q: number, g: number) => {
+    const bp = c.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = q;
+    bp.frequency.setValueAtTime(f[0], t);
+    bp.frequency.linearRampToValueAtTime(f[1], at(0.35));
+    bp.frequency.linearRampToValueAtTime(f[2], at(1));
+    const gg = c.createGain();
+    gg.gain.value = g;
+    mouth.connect(bp).connect(gg).connect(mix);
+  };
+  formant([700, 1150, 650], 4, 1.0); // F1
+  formant([1900, 2700, 1300], 6, 0.7); // F2
+  const dry = c.createGain();
+  dry.gain.value = 0.25;
+  mouth.connect(dry).connect(mix);
+
+  // volume : naissance douce, tenue, extinction
+  const env = c.createGain();
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.exponentialRampToValueAtTime(0.35, at(0.18));
+  env.gain.setValueAtTime(0.35, at(0.6));
+  env.gain.exponentialRampToValueAtTime(0.0001, at(1));
+
+  o.connect(mouth);
+  mix.connect(env).connect(master!);
+  o.start(t);
+  vib.start(t);
+  o.stop(at(1) + 0.05);
+  vib.stop(at(1) + 0.05);
+}
+
+// --------------------------------------------------------------------------- boules de neige
+// Ramasser de la neige : crissement granuleux (petits grains de bruit) ; la 3e poignée (boule
+// prête, `full`) est un tassement plus long et plus ferme.
+function playSnowGather(c: AudioContext, full: boolean) {
+  const t = c.currentTime + 0.01;
+  const D = full ? 0.32 : 0.18;
+  const grains = full ? 16 : 8;
+  for (let k = 0; k < grains; k++) {
+    const at = t + (k / grains) * D + Math.random() * 0.012;
+    burst(c, master!, at, { freq: 900 + Math.random() * 1800, q: 1.4, gain: 0.12 + Math.random() * 0.14, decay: 0.02 + Math.random() * 0.025 });
+  }
+  burst(c, master!, t, { freq: 380, q: 0.7, gain: full ? 0.3 : 0.18, decay: 0.09, type: "lowpass" });
+  if (full) burst(c, master!, t + D, { freq: 320, q: 0.7, gain: 0.35, decay: 0.07, type: "lowpass" }); // tape pour la tasser
+}
+
+// grains de neige qui s'effritent après un impact
+function crumble(c: AudioContext, t: number, n: number, gain: number) {
+  for (let k = 0; k < n; k++) {
+    burst(c, master!, t + 0.02 + Math.random() * 0.3, { freq: 2000 + Math.random() * 3500, q: 1.2, gain: gain * (0.4 + Math.random() * 0.6), decay: 0.012 + Math.random() * 0.02 });
+  }
+}
+
+// Boule qui s'écrase sur un mur : « pof » sourd + éclatement de neige
+function playSplatWall(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  burst(c, master!, t, { freq: 240, q: 0.7, gain: 0.9, decay: 0.13, type: "lowpass" });
+  burst(c, master!, t, { freq: 900, q: 0.8, gain: 0.4, decay: 0.16 });
+  crumble(c, t, 10, 0.12);
+}
+
+// Boule dans le sapin : choc plus mou, aiguilles qui froufroutent, neige qui tombe des branches
+// et petites boules de Noël qui tintent
+function playSplatTree(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  burst(c, master!, t, { freq: 200, q: 0.7, gain: 0.55, decay: 0.12, type: "lowpass" });
+  burst(c, master!, t + 0.01, { freq: 3500, q: 0.6, gain: 0.18, decay: 0.35, type: "highpass" });
+  crumble(c, t + 0.1, 14, 0.08);
+  for (let k = 0; k < 3; k++) {
+    tone(c, master!, t + 0.06 + k * 0.07 + Math.random() * 0.03, { f: 2400 + Math.random() * 1400, dur: 0.45, type: "sine", gain: 0.05, decay: 0.03 });
+  }
+}
+
+// --------------------------------------------------------------------------- étoile qui tourne
+// Calé sur l'animation de VillageScene (6 tours en 3,4 s, décélération 1-(1-p)³) : un « fouit »
+// à chaque fois que l'étoile passe de profil, de plus en plus lent et doux, des scintillements
+// au début et un petit « ting » quand elle s'arrête.
+const SPIN = { turns: 6, duration: 3.4 };
+function playStarSpin(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  const passes = SPIN.turns * 2;
+  for (let k = 1; k <= passes; k++) {
+    const p = 1 - Math.cbrt(1 - k / passes);
+    const speed = 3 * Math.pow(1 - p, 2); // vitesse relative (3 au départ, 0 à la fin)
+    const at = t + p * SPIN.duration;
+    const src = c.createBufferSource();
+    src.buffer = noise;
+    const bp = c.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 2.5;
+    const len = 0.06 + (1 - speed / 3) * 0.12;
+    bp.frequency.setValueAtTime(1400 + speed * 500, at);
+    bp.frequency.exponentialRampToValueAtTime(700 + speed * 300, at + len);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.05 + speed * 0.09, at + len * 0.4);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    src.connect(bp).connect(g).connect(master!);
+    src.start(at, Math.random() * 1.5, len + 0.02);
+  }
+  // scintillements (étoile magique) qui s'espacent
+  for (let k = 0; k < 9; k++) {
+    const at = t + Math.pow(k / 9, 1.6) * SPIN.duration * 0.8;
+    tone(c, master!, at, { f: hz(84 + [0, 4, 7, 12][k % 4]), dur: 0.5, type: "sine", gain: 0.05 * (1 - k / 12), decay: 0.04 });
+  }
+  tone(c, master!, t + SPIN.duration, { f: hz(91), dur: 0.9, type: "sine", gain: 0.07, decay: 0.05 });
+}
+
+const EFFECTS = {
+  interrupteur: playSwitch,
+  rideau: playCurtain,
+  miaou: playMeow,
+  neige: playSnowGather,
+  "boule-mur": playSplatWall,
+  "boule-sapin": playSplatTree,
+  "etoile-tourne": playStarSpin,
+};
+export type Effect = keyof typeof EFFECTS;
+
+// Joue un son ponctuel (appelé depuis un clic : le contexte audio est forcément réveillé)
+export function playEffect(name: Effect, on = false) {
+  const c = audio();
+  if (!c) return;
+  if (c.state !== "running") void c.resume();
+  EFFECTS[name](c, on);
+}
+
+// --------------------------------------------------------------------------- radio : « Jingle Bells »
+// (James Lord Pierpont, 1857 — domaine public). Mélodie + basse « oum-pa » + accords + grelots,
+// le tout passé dans un filtre de vieux poste (bande étroite) avec un léger grésillement.
+const BEAT = 60 / 132;
+const A1: [number, number][] = [
+  [76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4],
+];
+const JINGLE: [number, number][] = [
+  ...A1,
+  [77, 1], [77, 1], [77, 1.5], [77, 0.5], [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5],
+  [76, 1], [74, 1], [74, 1], [76, 1], [74, 2], [79, 2],
+  ...A1,
+  [77, 1], [77, 1], [77, 1.5], [77, 0.5], [77, 1], [76, 1], [76, 1], [76, 0.5], [76, 0.5],
+  [79, 1], [79, 1], [77, 1], [74, 1], [72, 4],
+];
+// un accord par mesure : [fondamentale (basse), notes de l'accord]
+const C: [number, number[]] = [48, [60, 64, 67]];
+const F: [number, number[]] = [53, [60, 65, 69]];
+const G: [number, number[]] = [43, [59, 62, 67]];
+const G7: [number, number[]] = [43, [59, 65, 67]];
+const D7: [number, number[]] = [50, [62, 66, 72]];
+const BARS = [C, C, C, C, F, C, D7, G, C, C, C, C, F, C, G7, C];
+const SONG_BEATS = BARS.length * 4;
+const LOOP_BEATS = SONG_BEATS + 4; // une mesure de silence entre deux passages
+
+// notes de la mélodie indexées par demi-temps
+const MELODY_AT = new Map<number, [number, number]>();
+{
+  let b = 0;
+  for (const [m, d] of JINGLE) {
+    MELODY_AT.set(Math.round(b * 2), [m, d]);
+    b += d;
+  }
+}
+const hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+
+function tone(c: AudioContext, out: AudioNode, t: number, o: { f: number; dur: number; type: OscillatorType; gain: number; decay?: number }) {
+  const osc = c.createOscillator();
+  osc.type = o.type;
+  osc.frequency.value = o.f;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(o.gain, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(o.gain * 0.55, t + (o.decay ?? 0.12));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
+  osc.connect(g).connect(out);
+  osc.start(t);
+  osc.stop(t + o.dur + 0.02);
+}
+
+function startRadio(c: AudioContext) {
+  const out = bus(c, 0.55);
+  // timbre de vieux poste : bande 280 Hz – 3,2 kHz avec une petite bosse dans les médiums
+  const hp = c.createBiquadFilter();
+  hp.type = "highpass";
+  hp.frequency.value = 280;
+  const lp = c.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.value = 3200;
+  const peak = c.createBiquadFilter();
+  peak.type = "peaking";
+  peak.frequency.value = 1400;
+  peak.gain.value = 5;
+  hp.connect(lp).connect(peak).connect(out.node);
+  const radio = hp;
+
+  // souffle de fond très léger
+  const hiss = c.createBufferSource();
+  hiss.buffer = noise;
+  hiss.loop = true;
+  const hissF = c.createBiquadFilter();
+  hissF.type = "bandpass";
+  hissF.frequency.value = 2500;
+  hissF.Q.value = 0.6;
+  const hissG = c.createGain();
+  hissG.gain.value = 0.012;
+  hiss.connect(hissF).connect(hissG).connect(out.node);
+  hiss.start();
+
+  let half = 0; // demi-temps courant dans la boucle
+  const stop = scheduler(
+    c,
+    (t) => {
+      const beat = half / 2;
+      if (beat < SONG_BEATS) {
+        const mel = MELODY_AT.get(half);
+        if (mel) {
+          const [m, d] = mel;
+          const dur = d * BEAT * 0.92;
+          tone(c, radio, t, { f: hz(m), dur, type: "triangle", gain: 0.32 });
+          tone(c, radio, t, { f: hz(m + 12), dur: Math.min(dur, 0.35), type: "sine", gain: 0.08, decay: 0.05 }); // éclat de clochette
+        }
+        if (half % 2 === 0) {
+          const [root, chord] = BARS[Math.floor(beat / 4)];
+          const inBar = beat % 4;
+          if (inBar === 0 || inBar === 2) {
+            // basse : fondamentale puis quinte (une octave plus haut : le petit haut-parleur coupe les graves)
+            tone(c, radio, t, { f: hz((inBar === 0 ? root : root + 7) + 12), dur: BEAT * 0.8, type: "triangle", gain: 0.3, decay: 0.08 });
+          } else {
+            // « pa » : accord bref
+            for (const n of chord) tone(c, radio, t, { f: hz(n), dur: BEAT * 0.45, type: "square", gain: 0.025, decay: 0.05 });
+          }
+        }
+        // grelots sur chaque temps (plus forts sur les temps 2 et 4)
+        if (half % 2 === 0) {
+          const strong = (beat % 2) === 1;
+          burst(c, radio, t, { freq: 6500, q: 2, gain: strong ? 0.18 : 0.08, decay: 0.09, type: "highpass" });
+          burst(c, radio, t + 0.03, { freq: 7500, q: 2, gain: strong ? 0.1 : 0.04, decay: 0.06, type: "highpass" });
+        }
+      }
+      // grésillement occasionnel
+      if (Math.random() < 0.04) burst(c, out.node, t + Math.random() * 0.2, { freq: 3000 + Math.random() * 3000, q: 1, gain: 0.04, decay: 0.006 });
+      half = (half + 1) % (LOOP_BEATS * 2);
+      return BEAT / 2;
+    },
+    0.4,
+  );
+  return () =>
+    out.fadeOut(() => {
+      stop();
+      hiss.stop();
+    });
+}
+
+// --------------------------------------------------------------------------- tourne-disque : « Douce nuit »
+// (Franz Xaver Gruber, 1818 — domaine public). En 6/8, lent : mélodie de piano doux sur des arpèges,
+// avec les craquements d'un vieux vinyle (pas de souffle grave continu : il sonnait comme des vagues).
+const EIGHTH = 60 / (54 * 3); // noire pointée à 54
+const SILENT_NIGHT: { mel: [number, number][]; chord: number[] }[] = (() => {
+  const Cc = [48, 52, 55];
+  const Ff = [41, 45, 48];
+  const Gg = [43, 47, 50];
+  const G7c = [43, 47, 53];
+  const a: [number, number][] = [[67, 3], [69, 1], [67, 2]];
+  const e: [number, number][] = [[64, 6]];
+  return [
+    { mel: a, chord: Cc }, { mel: e, chord: Cc }, { mel: a, chord: Cc }, { mel: e, chord: Cc },
+    { mel: [[74, 4], [74, 2]], chord: Gg }, { mel: [[71, 6]], chord: Gg },
+    { mel: [[72, 4], [72, 2]], chord: Cc }, { mel: [[67, 6]], chord: Cc },
+    { mel: [[69, 4], [69, 2]], chord: Ff }, { mel: [[72, 3], [71, 1], [69, 2]], chord: Ff },
+    { mel: a, chord: Cc }, { mel: e, chord: Cc },
+    { mel: [[69, 4], [69, 2]], chord: Ff }, { mel: [[72, 3], [71, 1], [69, 2]], chord: Ff },
+    { mel: a, chord: Cc }, { mel: e, chord: Cc },
+    { mel: [[74, 4], [74, 2]], chord: G7c }, { mel: [[77, 3], [74, 1], [71, 2]], chord: G7c },
+    { mel: [[72, 6]], chord: Cc }, { mel: [[76, 6]], chord: Cc },
+    { mel: [[72, 3], [67, 1], [64, 2]], chord: Cc }, { mel: [[67, 3], [65, 1], [62, 2]], chord: G7c },
+    { mel: [[60, 6]], chord: Cc }, { mel: [], chord: Cc },
+  ];
+})();
+
+// note de piano doux : fondamentale + un peu d'octave, attaque nette, longue décroissance
+function piano(c: AudioContext, out: AudioNode, t: number, m: number, dur: number, gain: number) {
+  const f = hz(m) * Math.pow(2, (Math.random() - 0.5) * 0.004); // léger flottement du vinyle
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(gain * 0.35, t + 0.5);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.25);
+  g.connect(out);
+  for (const [mult, type, lvl] of [[1, "triangle", 1], [2, "sine", 0.25], [3, "sine", 0.08]] as const) {
+    const o = c.createOscillator();
+    o.type = type;
+    o.frequency.value = f * mult;
+    const og = c.createGain();
+    og.gain.value = lvl;
+    o.connect(og).connect(g);
+    o.start(t);
+    o.stop(t + dur + 0.3);
+  }
+}
+
+function startVinyl(c: AudioContext) {
+  const out = bus(c, 0.6);
+  // son « disque » : aigus adoucis
+  const warm = c.createBiquadFilter();
+  warm.type = "lowpass";
+  warm.frequency.value = 5000;
+  warm.connect(out.node);
+
+  // pose du diamant : petit choc, puis la musique démarre
+  const t0 = c.currentTime + 0.05;
+  burst(c, out.node, t0, { freq: 300, q: 1, gain: 0.5, decay: 0.08 });
+  burst(c, out.node, t0 + 0.01, { freq: 2500, q: 1, gain: 0.2, decay: 0.02 });
+
+  const BAR = 6;
+  const LOOP = SILENT_NIGHT.length * BAR;
+  let step = 0; // en croches
+  const stop = scheduler(
+    c,
+    (t) => {
+      const bar = SILENT_NIGHT[Math.floor(step / BAR)];
+      const inBar = step % BAR;
+      // mélodie
+      let pos = 0;
+      for (const [m, d] of bar.mel) {
+        if (pos === inBar) piano(c, warm, t, m, d * EIGHTH * 0.95, 0.3);
+        pos += d;
+      }
+      // arpège : fondamentale, quinte, octave, tierce aiguë, octave, quinte
+      const [r, th, fi] = bar.chord;
+      const arp = [r, fi, r + 12, th + 12, r + 12, fi];
+      piano(c, warm, t, arp[inBar], EIGHTH * 1.6, inBar === 0 ? 0.12 : 0.07);
+      // craquements du vinyle : petits clics fréquents, un « pop » de temps en temps
+      for (let k = 0; k < 3; k++) {
+        if (Math.random() < 0.55) burst(c, out.node, t + Math.random() * EIGHTH, { freq: 2000 + Math.random() * 5000, q: 0.8, gain: 0.015 + Math.random() * 0.035, decay: 0.004 });
+      }
+      if (Math.random() < 0.03) burst(c, out.node, t + Math.random() * EIGHTH, { freq: 900 + Math.random() * 800, q: 1, gain: 0.12, decay: 0.03 });
+      step = (step + 1) % LOOP;
+      return EIGHTH;
+    },
+    0.7,
+  );
+  return () => out.fadeOut(stop);
+}
+
+const AMBIENCES = { tictac: startTicking, feu: startFire, radio: startRadio, vinyle: startVinyl };
+export type Ambience = keyof typeof AMBIENCES;
+
+// Joue une ambiance en continu tant que le composant est monté et `on` vrai.
+export function useAmbience(name: Ambience, on = true) {
+  useEffect(() => {
+    if (!on) return;
+    const c = audio();
+    if (!c) return;
+    return AMBIENCES[name](c);
+  }, [name, on]);
+}
