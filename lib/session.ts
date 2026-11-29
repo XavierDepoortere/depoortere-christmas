@@ -1,6 +1,7 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { firstUid, validCopy, type Copy } from "@/app/components/cards/collection";
 
 // Sessions des participants : un code personnel (haché en base) ouvre une session longue,
 // portée par un cookie httpOnly. Les invités n'ont pas de session : ils visitent sans
@@ -78,7 +79,45 @@ export async function getSessionParticipant() {
   return session.participant;
 }
 
+/** Cartes trouvées, en { id: rareté } (la date reste côté serveur, pour les statistiques). */
+export function cardRarities(cards: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (cards && typeof cards === "object" && !Array.isArray(cards)) {
+    for (const [id, v] of Object.entries(cards as Record<string, unknown>)) {
+      const rarity = v && typeof v === "object" ? (v as { rarity?: unknown }).rarity : undefined;
+      if (typeof rarity === "string") out[id] = rarity;
+    }
+  }
+  return out;
+}
+
 /** Ce que le navigateur a le droit de savoir sur la personne connectée. */
-export function publicMe(p: { id: string; name: string; openedDays: number[]; discoveredGames: string[]; clueFound: boolean }) {
-  return { id: p.id, name: p.name, openedDays: p.openedDays, discoveredGames: p.discoveredGames, clueFound: p.clueFound };
+/** doublons stockés valides (les premiers exemplaires sont déduits de cards) */
+export function storedCopies(copies: unknown): Copy[] {
+  return Array.isArray(copies) ? copies.filter(validCopy).filter((c) => !c.u.startsWith("first-")) : [];
+}
+
+export function publicMe(p: {
+  id: string;
+  name: string;
+  openedDays: number[];
+  discoveredGames: string[];
+  clueFound: boolean;
+  cards?: unknown;
+  items?: string[];
+  copies?: unknown;
+  isGuest?: boolean;
+}) {
+  const cards = cardRarities(p.cards);
+  return {
+    id: p.id,
+    name: p.name,
+    openedDays: p.openedDays,
+    discoveredGames: p.discoveredGames,
+    clueFound: p.clueFound,
+    cards,
+    items: p.items ?? [],
+    isGuest: !!p.isGuest,
+    copies: [...Object.entries(cards).map(([id, r]) => ({ u: firstUid(id), id, r })), ...storedCopies(p.copies)],
+  };
 }

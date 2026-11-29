@@ -158,7 +158,9 @@ export default function VillageScene({
   onEnterKitchen,
   clueFound = false,
   onMailbox,
+  hasMail = false,
   playerName = null,
+  statsAllowed = false,
 }: {
   onSleigh?: () => void;
   onElf?: () => void;
@@ -172,8 +174,12 @@ export default function VillageScene({
   clueFound?: boolean;
   /** boîte aux lettres du Père Noël (devant la maison familiale) : ouvre le tirage au sort */
   onMailbox?: () => void;
+  /** un sachet de cartes attend dans la boîte aux lettres : seul le drapeau s'agite un peu (rien ne se voit de dehors) */
+  hasMail?: boolean;
   /** prénom de la personne connectée : écrit dans la neige (null = invité) */
   playerName?: string | null;
+  /** la porte de la maison tout à droite peut-elle ouvrir les statistiques ? */
+  statsAllowed?: boolean;
 }) {
   const [hatHop, setHatHop] = useState(0);
   const displayName = playerName ? playerName.charAt(0).toLocaleUpperCase("fr") + playerName.slice(1) : "";
@@ -360,7 +366,8 @@ export default function VillageScene({
   const [statsOpen, setStatsOpen] = useState(false);
   const secretTaps = useRef<number[]>([]);
   const touchSecretDoor = (e: React.MouseEvent) => {
-    if (packed >= SNOW_TO_PACK) return;
+    // en production, la porte n'ouvre les statistiques que pour Xavier (lib/statsAccess.ts)
+    if (!statsAllowed || packed >= SNOW_TO_PACK) return;
     e.stopPropagation();
     const now = Date.now();
     secretTaps.current = [...secretTaps.current.filter((t) => now - t < 1500), now];
@@ -758,9 +765,9 @@ export default function VillageScene({
         {onMailbox && (
           <g style={layer(24)} className="vl-layer">
             <g
-              className="vl-mailbox"
+              className={`vl-mailbox ${hasMail ? "has-mail" : ""}`}
               role="button"
-              aria-label="La boîte aux lettres du Père Noël : tirage au sort"
+              aria-label={hasMail ? "La boîte aux lettres : un sachet de cartes t'attend !" : "La boîte aux lettres du Père Noël : tirage au sort"}
               transform="translate(406 724)"
               onClick={(e) => {
                 e.stopPropagation();
@@ -923,10 +930,13 @@ export default function VillageScene({
           cursor: pointer;
           -webkit-tap-highlight-color: transparent;
         }
+        /* drapeau immobile ; il ne s'agite (un peu) que quand un sachet attend dans la boîte */
         .vl-mail-flag {
           transform-box: fill-box;
           transform-origin: 0% 100%;
-          animation: vl-mailflag 5s ease-in-out infinite;
+        }
+        .vl-mailbox.has-mail .vl-mail-flag {
+          animation: vl-mailflag 2.6s ease-in-out infinite;
         }
         .vl-mail-letter {
           animation: vl-mailletter 3s ease-in-out infinite;

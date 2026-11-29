@@ -185,6 +185,161 @@ function playSwitch(c: AudioContext, on: boolean) {
   burst(c, master!, t + 0.05, { freq: f * 1.3, q: 6, gain: 0.18, decay: 0.015 });
 }
 
+// Porte fermée à clé : la poignée s'abaisse (déclic du ressort), puis on secoue la porte deux fois :
+// à chaque fois le battant en bois résonne (son grave qui descend) et le pêne claque dans la gâche.
+function playLockedDoor(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  // résonance du battant : sinus grave dont la hauteur chute, attaque franche
+  const thunk = (at: number, f0: number, gain: number) => {
+    const o = c.createOscillator();
+    o.type = "sine";
+    o.frequency.setValueAtTime(f0, at);
+    o.frequency.exponentialRampToValueAtTime(f0 * 0.55, at + 0.16);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain, at + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+    o.connect(g).connect(master!);
+    o.start(at);
+    o.stop(at + 0.22);
+  };
+  // déclic de la poignée qu'on abaisse
+  burst(c, master!, t, { freq: 3200, q: 10, gain: 0.25, decay: 0.02 });
+  burst(c, master!, t + 0.004, { freq: 1100, q: 4, gain: 0.25, decay: 0.04 });
+  // deux secousses, la seconde plus faible
+  [
+    [0.11, 1],
+    [0.3, 0.8],
+  ].forEach(([dt, k]) => {
+    const at = t + dt;
+    thunk(at, 120 + Math.random() * 15, 0.7 * k);
+    burst(c, master!, at, { freq: 260, q: 0.9, gain: 0.5 * k, decay: 0.09, type: "lowpass" });
+    // pêne contre la gâche : clac métallique, puis petit rebond
+    burst(c, master!, at + 0.006, { freq: 1900, q: 5, gain: 0.4 * k, decay: 0.035 });
+    burst(c, master!, at + 0.01, { freq: 650, q: 3, gain: 0.3 * k, decay: 0.05 });
+    burst(c, master!, at + 0.045 + Math.random() * 0.01, { freq: 2300, q: 8, gain: 0.15 * k, decay: 0.025 });
+  });
+}
+
+// Clé qu'on prend : petit tintement métallique (deux notes métalliques) + frottement sur le velours.
+function playKey(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  burst(c, master!, t, { freq: 700, q: 0.8, gain: 0.12, decay: 0.08 });
+  [
+    [0.02, 2350, 0.07],
+    [0.11, 3150, 0.05],
+  ].forEach(([dt, f, g0]) => {
+    const at = t + dt;
+    for (const [mul, gm] of [
+      [1, 1],
+      [2.76, 0.35],
+    ]) {
+      const o = c.createOscillator();
+      o.type = "sine";
+      o.frequency.value = f * mul;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(g0 * gm, at + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.35);
+      o.connect(g).connect(master!);
+      o.start(at);
+      o.stop(at + 0.37);
+    }
+    burst(c, master!, at, { freq: 5200, q: 12, gain: 0.08, decay: 0.03 });
+  });
+}
+
+// Mauvaise clé : elle racle en entrant dans la serrure, bute (pas de déclic de pêne), on force un peu
+// d'un côté puis de l'autre (deux petits « tac » secs), rien ne tourne.
+function playWrongKey(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  // raclement métal contre métal en entrant
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  const bp = c.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.Q.value = 6;
+  bp.frequency.setValueAtTime(2600, t);
+  bp.frequency.exponentialRampToValueAtTime(4200, t + 0.16);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.22, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+  src.connect(bp).connect(g).connect(master!);
+  src.start(t, Math.random(), 0.2);
+  // bute au fond
+  burst(c, master!, t + 0.17, { freq: 1500, q: 5, gain: 0.3, decay: 0.03 });
+  burst(c, master!, t + 0.172, { freq: 500, q: 2, gain: 0.2, decay: 0.05 });
+  // on force : deux tac secs, sans rien qui tourne
+  for (const at of [t + 0.34, t + 0.5]) {
+    burst(c, master!, at, { freq: 2100 + Math.random() * 300, q: 8, gain: 0.28, decay: 0.025 });
+    burst(c, master!, at + 0.003, { freq: 800, q: 3, gain: 0.15, decay: 0.04 });
+  }
+}
+
+// Sachet de cartes qu'on déchire : arrachement (souffle aigu qui file) + crépitement de l'alu froissé.
+function playPackRip(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  const bp = c.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.Q.value = 1.4;
+  bp.frequency.setValueAtTime(2200, t);
+  bp.frequency.exponentialRampToValueAtTime(5200, t + 0.32);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.38, t + 0.03);
+  g.gain.setValueAtTime(0.3, t + 0.22);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+  src.connect(bp).connect(g).connect(master!);
+  src.start(t, Math.random(), 0.4);
+  // alu froissé : petits crépitements irréguliers
+  for (let k = 0, at = t + 0.02; k < 14; k++, at += 0.018 + Math.random() * 0.03) {
+    burst(c, master!, at, { freq: 3500 + Math.random() * 4000, q: 6, gain: 0.08 + Math.random() * 0.1, decay: 0.02 });
+  }
+}
+
+// Porte de placard : à l'ouverture, le loqueteau magnétique se décroche (petit clic) et la charnière
+// grince à peine ; à la fermeture, le battant claque doucement contre le caisson.
+function playCupboard(c: AudioContext, open: boolean) {
+  const t = c.currentTime + 0.01;
+  if (open) {
+    burst(c, master!, t, { freq: 2600, q: 8, gain: 0.12, decay: 0.02 });
+    burst(c, master!, t + 0.01, { freq: 700, q: 2, gain: 0.08, decay: 0.05 });
+    // grincement : bruit très filtré dont la hauteur glisse
+    const src = c.createBufferSource();
+    src.buffer = noise;
+    const f = c.createBiquadFilter();
+    f.type = "bandpass";
+    f.Q.value = 25;
+    f.frequency.setValueAtTime(900, t + 0.05);
+    f.frequency.linearRampToValueAtTime(1300, t + 0.3);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t + 0.05);
+    g.gain.linearRampToValueAtTime(0.05, t + 0.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    src.connect(f).connect(g).connect(master!);
+    src.start(t + 0.05, Math.random(), 0.3);
+  } else {
+    burst(c, master!, t, { freq: 220, q: 0.9, gain: 0.3, decay: 0.12, type: "lowpass" });
+    burst(c, master!, t + 0.004, { freq: 1500, q: 4, gain: 0.1, decay: 0.03 });
+  }
+}
+
+// Paillasson : on le soulève (frottement de fibres de coco), puis il retombe à plat (« flop » sourd).
+// on = true : soulevé ; false : retombe.
+function playDoormat(c: AudioContext, lift: boolean) {
+  const t = c.currentTime + 0.01;
+  if (lift) {
+    for (let k = 0; k < 6; k++) burst(c, master!, t + k * 0.035, { freq: 1800 + Math.random() * 900, q: 1.2, gain: 0.05, decay: 0.06 });
+    burst(c, master!, t, { freq: 400, q: 0.8, gain: 0.06, decay: 0.2 });
+  } else {
+    burst(c, master!, t, { freq: 160, q: 0.9, gain: 0.22, decay: 0.16, type: "lowpass" });
+    burst(c, master!, t + 0.005, { freq: 1400, q: 1, gain: 0.05, decay: 0.08 });
+  }
+}
+
 // Rideau : froissement de tissu (souffle filtré qui glisse) + anneaux qui roulent sur la tringle.
 // Dure comme l'animation du rideau (0,7 s) ; à l'ouverture le souffle monte, à la fermeture il descend.
 function playCurtain(c: AudioContext, open: boolean) {
@@ -361,9 +516,104 @@ function playStarSpin(c: AudioContext) {
   tone(c, master!, t + SPIN.duration, { f: hz(91), dur: 0.9, type: "sine", gain: 0.07, decay: 0.05 });
 }
 
+// --------------------------------------------------------------------------- livres
+// Doigt qui passe sur un dos de livre : petit frottement de papier très court
+function playPage(c: AudioContext) {
+  const t = c.currentTime + 0.005;
+  burst(c, master!, t, { freq: 3200 + Math.random() * 1500, q: 0.9, gain: 0.07, decay: 0.035 });
+  burst(c, master!, t + 0.012, { freq: 1800 + Math.random() * 800, q: 1.2, gain: 0.04, decay: 0.03 });
+}
+
+// Livre qu'on sort de l'étagère : glissement contre les voisins, puis petit « tap » de la couverture
+function playBookOut(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  const bp = c.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.Q.value = 1;
+  bp.frequency.setValueAtTime(900, t);
+  bp.frequency.exponentialRampToValueAtTime(2200, t + 0.22);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.16, t + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+  src.connect(bp).connect(g).connect(master!);
+  src.start(t, Math.random(), 0.26);
+  burst(c, master!, t + 0.26, { freq: 350, q: 0.8, gain: 0.35, decay: 0.06, type: "lowpass" });
+}
+
+// Livre qu'on ouvre : la couverture bascule (souffle) puis les pages se posent (froissement léger)
+function playBookOpen(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  const bp = c.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.Q.value = 0.7;
+  bp.frequency.setValueAtTime(600, t);
+  bp.frequency.exponentialRampToValueAtTime(1800, t + 0.3);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.14, t + 0.12);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+  src.connect(bp).connect(g).connect(master!);
+  src.start(t, Math.random(), 0.36);
+  for (let k = 0; k < 5; k++) {
+    burst(c, master!, t + 0.22 + k * 0.035 + Math.random() * 0.02, { freq: 2500 + Math.random() * 2500, q: 1, gain: 0.04, decay: 0.03 });
+  }
+}
+
+// Carte sortie de l'album : petit arpège de clochettes ; une nouvelle carte a en plus une gerbe
+// de scintillements
+function playCardReveal(c: AudioContext, isNew: boolean) {
+  const t = c.currentTime + 0.02;
+  [76, 81, 84, 88].forEach((m, k) => tone(c, master!, t + k * 0.07, { f: hz(m), dur: 0.7, type: "sine", gain: 0.12, decay: 0.05 }));
+  if (isNew) {
+    for (let k = 0; k < 10; k++) {
+      tone(c, master!, t + 0.3 + k * 0.05 + Math.random() * 0.03, { f: hz(91 + Math.floor(Math.random() * 8)), dur: 0.4, type: "sine", gain: 0.05, decay: 0.03 });
+    }
+  }
+}
+
+// Remontoir : la clé entre (petit choc), puis le cliquet du ressort, une série de « clic » réguliers
+// sur trois tours, et l'horloge sonne trois coups (timbre de cloche : partiels inharmoniques).
+function playWind(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  burst(c, master!, t, { freq: 900, q: 1, gain: 0.12, decay: 0.07 });
+  for (let k = 0; k < 15; k++) {
+    const at = t + 0.25 + k * 0.1 + (k % 5 === 4 ? 0.12 : 0) + Math.floor(k / 5) * 0.18;
+    burst(c, master!, at, { freq: 3800 + Math.random() * 600, q: 6, gain: 0.09, decay: 0.025 });
+    burst(c, master!, at + 0.012, { freq: 1500, q: 3, gain: 0.04, decay: 0.03 });
+  }
+  [0, 0.9, 1.8].forEach((dt) => {
+    const at = t + 2.3 + dt;
+    for (const [mul, g0, dur] of [
+      [1, 0.09, 2.2],
+      [2.0, 0.04, 1.4],
+      [2.76, 0.03, 0.9],
+      [5.4, 0.015, 0.4],
+    ]) {
+      tone(c, master!, at, { f: hz(64) * mul, dur, type: "sine", gain: g0, decay: 0.05 });
+    }
+    burst(c, master!, at, { freq: 2600, q: 2, gain: 0.05, decay: 0.02 });
+  });
+}
+
 const EFFECTS = {
+  page: playPage,
+  carte: playCardReveal,
+  "livre-ouvre": playBookOpen,
+  "livre-sort": playBookOut,
   interrupteur: playSwitch,
+  "porte-fermee": playLockedDoor,
+  cle: playKey,
+  "cle-refus": playWrongKey,
+  "horloge-remonte": playWind,
+  sachet: playPackRip,
   rideau: playCurtain,
+  paillasson: playDoormat,
+  placard: playCupboard,
   miaou: playMeow,
   neige: playSnowGather,
   "boule-mur": playSplatWall,

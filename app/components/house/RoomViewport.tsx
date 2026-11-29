@@ -15,6 +15,8 @@ export default function RoomViewport({
   background = "#2a0f10",
   onExit,
   overlay,
+  leftView,
+  tools,
   children,
 }: {
   viewX0?: number;
@@ -27,6 +29,11 @@ export default function RoomViewport({
   onExit: () => void;
   /** éléments HTML au-dessus du décor (gros plans…) */
   overlay?: React.ReactNode;
+  /** vue « tournée » vers le mur de gauche (plein écran), atteinte par la flèche gauche depuis le
+   *  bord gauche du décor ; la flèche droite ramène dans la pièce */
+  leftView?: React.ReactNode;
+  /** petits boutons en haut, à gauche du bouton du son */
+  tools?: React.ReactNode;
   /** contenu SVG du décor */
   children: React.ReactNode;
 }) {
@@ -35,6 +42,7 @@ export default function RoomViewport({
   const [offset, setOffset] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [hint, setHint] = useState(true);
+  const [turned, setTurned] = useState(false);
   const dragged = useRef(false);
 
   useEffect(() => {
@@ -57,7 +65,7 @@ export default function RoomViewport({
   const x = clamp(offset ?? center);
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (maxOffset <= 0) return;
+    if (maxOffset <= 0 || turned) return;
     const startX = e.clientX;
     const start = x;
     dragged.current = false;
@@ -96,14 +104,25 @@ export default function RoomViewport({
   );
   const go = (dir: -1 | 1) => {
     setHint(false);
+    if (turned) {
+      // on revient face à la pièce, au bord gauche du décor
+      if (dir > 0) setTurned(false);
+      return;
+    }
+    if (dir < 0 && leftView && x <= 4) {
+      setTurned(true);
+      return;
+    }
     const next = dir < 0 ? [...stops].reverse().find((s) => s < x - 4) : stops.find((s) => s > x + 4);
     setOffset(next ?? (dir < 0 ? 0 : maxOffset));
   };
+  const canLeft = !turned && ((maxOffset > 0 && x > 4) || !!leftView);
+  const canRight = turned || (maxOffset > 0 && x < maxOffset - 4);
 
   return (
     <div className="rv-root" ref={rootRef} style={{ background }}>
       <div
-        className={`rv-world ${dragging ? "is-dragging" : ""}`}
+        className={`rv-world ${dragging ? "is-dragging" : ""} ${turned ? "is-away" : ""}`}
         style={{
           width: worldW,
           height: worldH,
@@ -118,12 +137,14 @@ export default function RoomViewport({
         </svg>
       </div>
 
-      {maxOffset > 0 && x > 4 && (
+      {turned && <div className="rv-turned">{leftView}</div>}
+
+      {canLeft && (
         <button className="rv-arrow is-left" onClick={() => go(-1)} aria-label="Regarder à gauche">
           ‹
         </button>
       )}
-      {maxOffset > 0 && x < maxOffset - 4 && (
+      {canRight && (
         <button className="rv-arrow is-right" onClick={() => go(1)} aria-label="Regarder à droite">
           ›
         </button>
@@ -133,6 +154,7 @@ export default function RoomViewport({
       <button className="rv-exit" onClick={onExit}>
         ← Sortir
       </button>
+      {tools && <div className="rv-tools">{tools}</div>}
       <SoundToggle />
 
       {overlay}
@@ -158,6 +180,22 @@ export default function RoomViewport({
         }
         .rv-world.is-dragging {
           transition: none;
+        }
+        /* pivot vers le mur de gauche : la pièce file à droite, le mur arrive de la gauche */
+        .rv-world.is-away {
+          opacity: 0;
+          pointer-events: none;
+          transition: transform 0.45s, opacity 0.35s;
+        }
+        .rv-turned {
+          position: absolute;
+          inset: 0;
+          z-index: 2;
+          animation: rv-turn-in 0.45s cubic-bezier(0.25, 0.8, 0.3, 1);
+        }
+        @keyframes rv-turn-in {
+          from { opacity: 0; transform: translateX(-18%); }
+          to { opacity: 1; transform: none; }
         }
         .rv-svg {
           position: absolute;
@@ -210,6 +248,14 @@ export default function RoomViewport({
           color: #fff;
           font-size: 1.15rem;
           line-height: 1;
+        }
+        .rv-tools {
+          position: absolute;
+          top: calc(var(--header-height) + 0.75rem);
+          right: 3.75rem;
+          z-index: 4;
+          display: flex;
+          gap: 0.5rem;
         }
         .rv-exit {
           position: absolute;

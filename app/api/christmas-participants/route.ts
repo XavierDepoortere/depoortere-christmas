@@ -6,7 +6,9 @@ export async function GET() {
   try {
     // Route publique : ne JAMAIS y renvoyer les tirages (qui a tiré qui), sinon n'importe qui
     // les lit dans le navigateur. Seulement ce qu'affiche la liste d'idées cadeaux.
+    // les comptes invités ne font pas partie du tirage ni des idées cadeaux
     const participants = await prisma.participant.findMany({
+      where: { isGuest: false },
       select: { id: true, name: true, giftIdea1: true, giftIdea2: true, giftIdea3: true },
       orderBy: {
         name: "asc",
@@ -43,6 +45,7 @@ export async function POST() {
     });
 
     const participants = await prisma.participant.findMany({
+      where: { isGuest: false },
       select: { id: true, name: true, giftIdea1: true, giftIdea2: true, giftIdea3: true },
     });
     return NextResponse.json(participants);

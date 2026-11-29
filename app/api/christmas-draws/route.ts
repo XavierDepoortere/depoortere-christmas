@@ -31,6 +31,9 @@ export async function POST() {
     if (!me) {
       return NextResponse.json({ error: "Connexion requise" }, { status: 401 });
     }
+    if (me.isGuest) {
+      return NextResponse.json({ error: "Le tirage est réservé aux participants" }, { status: 403 });
+    }
 
     const existing = await prisma.draw.findUnique({
       where: { drawerId: me.id },
@@ -58,6 +61,7 @@ export async function POST() {
     const availableParticipants = await prisma.participant.findMany({
       where: {
         AND: [
+          { isGuest: false },
           { id: { not: me.id } },
           { id: { notIn: Array.from(drawnIds) } },
         ],

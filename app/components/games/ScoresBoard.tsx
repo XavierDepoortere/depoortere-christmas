@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CLUE_KEY, DISCOVERY_KEY, GAMES, GameId } from "./discovery";
 import { OPENED_KEY } from "../advent/gifts";
+import { CARDS_KEY } from "../cards/collection";
 
 type Entry = { pseudo: string; score: number };
 
@@ -44,7 +45,7 @@ export default function ScoresBoard({
     await fetch("/api/christmas-high-score", { method: "DELETE" }).catch(() => {});
     // et la progression enregistrée sur le compte connecté (sinon elle revient à la reconnexion)
     await fetch("/api/progress", { method: "DELETE" }).catch(() => {});
-    [DISCOVERY_KEY, CLUE_KEY, OPENED_KEY, "pseudo", ...ids.map((id) => `record-${id}`)].forEach((k) => localStorage.removeItem(k));
+    [DISCOVERY_KEY, CLUE_KEY, OPENED_KEY, CARDS_KEY, "pseudo", ...ids.map((id) => `record-${id}`)].forEach((k) => localStorage.removeItem(k));
     window.location.reload();
   };
 

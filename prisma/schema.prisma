@@ -24,6 +24,10 @@ model Participant {
   giftIdea2      String?
   giftIdea3      String?
   
+  // Compte invité (créé par un visiteur, avec le code qu'il a choisi) : garde sa progression
+  // mais ne participe ni au tirage au sort ni aux idées cadeaux
+  isGuest        Boolean   @default(false)
+
   // Connexion : code personnel (haché, jamais stocké en clair) + verrou anti-essais
   codeHash       String?
   failedLogins   Int       @default(0)
@@ -40,6 +44,16 @@ model Participant {
   clueFoundAt     DateTime?
   traineauFoundAt DateTime?
   boulesFoundAt   DateTime?
+
+  // Cartes à collectionner : { "<id>": { "rarity": "...", "at": "<date ISO>" } }
+  cards           Json     @default("{}")
+
+  // Objets du jeu : "cle-porte", "rangee:<exemplaire>", "sachet:<nom>"… (voir app/components/session/items.ts)
+  items           String[] @default([])
+
+  // Exemplaires de cartes en plus du premier (doublons des sachets, plus tard échanges) :
+  // [{ "u": "<identifiant unique>", "id": "<carte>", "r": "<rareté>" }] (voir cards/collection.ts)
+  copies          Json     @default("[]")
 
   // Relations
   drawsMade     Draw[] @relation("Drawer")

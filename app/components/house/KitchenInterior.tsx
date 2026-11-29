@@ -4,6 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import { rng } from "@/lib/rng";
 import { playEffect, useAmbience } from "@/lib/sound";
 import RoomViewport from "./RoomViewport";
+import { CardView } from "./Bookcase";
+import { setTestClockStop, useClockStopDay, useClockWound, useTestClockStop, useWindPhase } from "./clock";
+import { CardBack } from "../cards/XmasCard";
+import { takeBuffetCard, takeClockCard, useBuffetCardTaken, useClockCardTaken } from "../cards/boxCard";
+import { BUFFET_CARD_STORAGE } from "../session/items";
+import { PROGRESS_EVENT } from "../session/progressPush";
+import type { CardRarity } from "../cards/collection";
 import AdventCalendar from "../advent/AdventCalendar";
 import KitchenGifts from "./KitchenGifts";
 import KitchenCloseup, { GIFT_LIST, capName, ideasOf, type GiftIdeaRow, type SaveIdeas } from "./KitchenCloseups";
@@ -361,6 +368,178 @@ function Radio() {
 
 const COUNTER = { left: -80, right: 340, height: 2.4 };
 
+// Boîte à biscuits en fer (4e placard du buffet), posée sur l'étagère (base y). Une carte y est cachée :
+// tant qu'elle n'est pas prise, le couvercle est un peu soulevé et un coin de carte dépasse. Un toucher
+// fait sauter le couvercle (la carte sort, de dos) ; toucher la carte la sort en grand → poche.
+// Ensuite la boîte ne contient plus que des biscuits.
+// zone : rectangle de toucher (toute la moitié haute du placard : la boîte est minuscule à l'écran)
+function BiscuitTin({ x, y, zone }: { x: number; y: number; zone: { x: number; y: number; w: number; h: number } }) {
+  const taken = useBuffetCardTaken();
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState<{ card: string; rarity: CardRarity; isNew: boolean } | null>(null);
+  const w = 20;
+  const h = 12;
+  // 1er toucher : la boîte s'ouvre ; 2e : on prend la carte ; ensuite la boîte s'ouvre / se ferme
+  const tap = (e: React.MouseEvent) => {
+    e.stopPropagation(); // ne referme pas le placard
+    if (open && !taken) return pick();
+    playEffect("cle"); // petit tintement du couvercle en fer
+    setOpen(!open);
+  };
+  const pick = () => {
+    const { card, rarity, isNew } = takeBuffetCard();
+    playEffect("carte", isNew);
+    setShown({ card, rarity, isNew });
+  };
+  return (
+    <g>
+      {/* intérieur : biscuits (visibles boîte ouverte) */}
+      {open && (
+        <g>
+          <rect x={x + 1} y={y - h - 1} width={w - 2} height="3" rx="1" fill="#1d3550" />
+          {[3, 8, 13].map((dx) => (
+            <circle key={dx} cx={x + dx + 1} cy={y - h} r="2.4" fill="#d9a35a" stroke="#a8742e" strokeWidth="0.5" />
+          ))}
+        </g>
+      )}
+      {/* la carte : un coin dépasse sous le couvercle soulevé ; boîte ouverte, elle sort de dos */}
+      {!taken &&
+        (open ? (
+          <g className="ki-tincard" transform={`rotate(-8 ${x + w / 2} ${y - h - 10})`}>
+            <CardBack x={x + 3} y={y - h - 20} w={13} id="tin-cb" />
+          </g>
+        ) : (
+          <rect x={x + 11} y={y - h - 4.5} width="5" height="3.5" fill="#f2efe6" stroke="#c99532" strokeWidth="0.5" transform={`rotate(-14 ${x + 13} ${y - h - 3})`} />
+        ))}
+      {/* boîte (bleu nuit, frise dorée) */}
+      <g>
+        <rect x={x} y={y - h} width={w} height={h} rx="2" fill="#2e5a8a" />
+        <path d={`M${x + 1} ${y - h + 4} h${w - 2}`} stroke="#e0b04a" strokeWidth="1" strokeDasharray="2 1.2" />
+        <circle cx={x + w / 2} cy={y - h / 2 + 1.5} r="2.2" fill="#e0b04a" />
+        {/* couvercle : un peu de travers (carte cachée dessous), posé à côté une fois ouvert */}
+        {open ? (
+          <rect x={x - 9} y={y - 3} width={w + 2} height="3" rx="1.5" fill="#e0b04a" transform={`rotate(-70 ${x - 9} ${y})`} />
+        ) : (
+          <rect x={x - 1} y={y - h - 2.5} width={w + 2} height="3" rx="1.5" fill="#e0b04a" transform={taken ? undefined : `rotate(-7 ${x - 1} ${y - h})`} />
+        )}
+      </g>
+      <rect
+        x={zone.x}
+        y={zone.y}
+        width={zone.w}
+        height={zone.h}
+        fill="transparent"
+        onClick={tap}
+        role="button"
+        aria-label={open && !taken ? "Prendre la carte" : open ? "Refermer la boîte à biscuits" : "Ouvrir la boîte à biscuits"}
+        style={{ cursor: "pointer" }}
+      />
+      {shown && <CardView card={shown.card} rarity={shown.rarity} isNew={shown.isNew} onClose={() => setShown(null)} />}
+    </g>
+  );
+}
+
+// Intérieur d'un placard du buffet (cadre x, y, w, h) : fond sombre, une étagère, et un rangement
+// différent derrière chaque porte (vaisselle, confitures, casseroles, boîtes, bouteilles).
+function CupboardInside({ k, x, y, w, h }: { k: number; x: number; y: number; w: number; h: number }) {
+  const shelf = y + h * 0.5;
+  const mid = x + w / 2;
+  const items: React.ReactNode[] = [];
+  // haut (posé sur l'étagère, base = shelf) et bas (base = y + h - 3)
+  const bottom = y + h - 3;
+  if (k === 0) {
+    // piles d'assiettes et bols
+    [0, 1].forEach((row) => {
+      const b = row ? bottom : shelf;
+      for (let i = 0; i < 4; i++) items.push(<rect key={`p${row}${i}`} x={mid - 16} y={b - 4 - i * 3.2} width="32" height="2.6" rx="1.3" fill={i % 2 ? "#e8e2d4" : "#f6f1e6"} />);
+    });
+    items.push(<path key="bol" d={`M${mid - 13} ${shelf - 17} q13 12 26 0z`} fill="#c94f3f" />);
+  } else if (k === 1) {
+    // bocaux de confiture, couvercles à carreaux
+    [0, 1].forEach((row) => {
+      const b = row ? bottom : shelf;
+      [-12, 0, 12].forEach((dx, i) => {
+        const c = ["#b0213a", "#e08a1e", "#6b2a6b"][(i + row) % 3];
+        items.push(
+          <g key={`j${row}${i}`}>
+            <rect x={mid + dx - 5} y={b - 14} width="10" height="14" rx="2" fill={c} />
+            <rect x={mid + dx - 5.5} y={b - 17} width="11" height="3.5" rx="1" fill="#f2efe6" />
+            <path d={`M${mid + dx - 5.5} ${b - 15.3} h11`} stroke="#d01c2a" strokeWidth="0.8" strokeDasharray="1.5 1.5" />
+          </g>,
+        );
+      });
+    });
+  } else if (k === 2) {
+    // casseroles empilées (haut) et faitout (bas)
+    items.push(
+      <g key="cas">
+        <rect x={mid - 14} y={shelf - 9} width="24" height="9" rx="2" fill="#9aa2ae" />
+        <rect x={mid + 9} y={shelf - 8} width="12" height="2.5" rx="1.2" fill="#3a2a20" />
+        <rect x={mid - 11} y={shelf - 15} width="20" height="6" rx="2" fill="#b8bfca" />
+      </g>,
+      <g key="fai">
+        <rect x={mid - 17} y={bottom - 16} width="34" height="16" rx="3" fill="#c0702a" />
+        <rect x={mid - 19} y={bottom - 18} width="38" height="3.5" rx="1.5" fill="#8a4c1a" />
+        <circle cx={mid} cy={bottom - 20} r="2.2" fill="#3a2a20" />
+      </g>,
+    );
+  } else if (k === 3) {
+    // boîte à biscuits (une carte y est cachée), paquet de sucre ; en bas, boîtes de thé
+    items.push(
+      <g key="bis">
+        <BiscuitTin x={mid - 15} y={shelf} zone={{ x, y, w, h: shelf - y }} />
+        <rect x={mid + 8} y={shelf - 16} width="9" height="16" fill="#f2efe6" />
+        <text x={mid + 12.5} y={shelf - 6} textAnchor="middle" fontSize="3.5" fontWeight="700" fill="#2e5a8a">SUCRE</text>
+      </g>,
+    );
+    [-12, 0, 12].forEach((dx, i) => items.push(<rect key={`t${i}`} x={mid + dx - 5} y={bottom - 12} width="10" height="12" rx="1" fill={["#2e6b45", "#a3343a", "#c99532"][i]} />));
+  } else {
+    // bouteilles (huile, vinaigre) ; en bas, torchons pliés
+    [-10, 2, 12].forEach((dx, i) =>
+      items.push(
+        <g key={`b${i}`}>
+          <rect x={mid + dx - 3.5} y={shelf - 16} width="7" height="16" rx="2" fill={["#c9a23a", "#6b2a2a", "#3f7a4a"][i]} opacity="0.9" />
+          <rect x={mid + dx - 1.5} y={shelf - 22} width="3" height="6" fill={["#c9a23a", "#6b2a2a", "#3f7a4a"][i]} opacity="0.9" />
+          <rect x={mid + dx - 1.8} y={shelf - 23.5} width="3.6" height="2" fill="#3a2a20" />
+        </g>,
+      ),
+    );
+    [0, 1, 2].forEach((i) => items.push(<rect key={`to${i}`} x={mid - 16} y={bottom - 5 - i * 5} width="32" height="4.6" rx="1" fill={i % 2 ? "#f2efe6" : "#d9534f"} />));
+  }
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={h} rx="2" fill="#13251c" />
+      {/* lumière qui entre par la porte ouverte, plus claire vers l'avant */}
+      <rect x={x} y={y} width={w} height={h} rx="2" fill="url(#ki-cupboardlight)" />
+      <rect x={x} y={shelf} width={w} height="3" fill="#2a4a3a" />
+      <rect x={x} y={shelf + 3} width={w} height="2" fill="rgba(0,0,0,0.35)" />
+      {items}
+    </g>
+  );
+}
+
+// Une porte du buffet : un toucher l'ouvre (elle pivote vers nous sur sa charnière, vue en raccourci)
+// et montre l'intérieur ; un second toucher la referme. Charnières en alternance gauche / droite.
+function CounterDoor({ k, x, y, w, h, handleY }: { k: number; x: number; y: number; w: number; h: number; handleY: number }) {
+  const [open, setOpen] = useState(false);
+  const hingeLeft = k % 2 === 0;
+  const toggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    playEffect("placard", !open);
+    setOpen(!open);
+  };
+  return (
+    <g className="ki-cupboard" onClick={toggle} role="button" aria-label={open ? "Fermer le placard" : "Ouvrir le placard"}>
+      <CupboardInside k={k} x={x} y={y} w={w} h={h} />
+      <g className={`ki-cupdoor ${open ? "is-open" : ""}`} style={{ transformOrigin: `${hingeLeft ? x : x + w}px ${y}px` }}>
+        <rect x={x} y={y} width={w} height={h} rx="3" fill="#357a5a" stroke="#24543e" strokeWidth="2" />
+        {/* poignée verticale, du côté opposé à la charnière (les portes vont par paires) */}
+        <rect x={hingeLeft ? x + w - 9 : x + 5} y={handleY} width="4" height="14" rx="2" fill="#e0b04a" className="ki-cupdoor-handle" />
+      </g>
+    </g>
+  );
+}
+
 function Counter() {
   const { fTL, fTR, fBL, fBR, bTL, bTR, bBR } = wallBox(COUNTER.left, COUNTER.right, COUNTER.height);
   const lip = 10; // épaisseur du plan de travail
@@ -376,14 +555,15 @@ function Counter() {
       <polygon points={`${fTR.x},${fTR.y + lip} ${bTR.x},${bTR.y + lip} ${bBR.x},${bBR.y} ${fBR.x},${fBR.y}`} fill="#24543e" />
       {/* façade + portes (calculées pour tenir dans la façade) */}
       <rect x={fTL.x} y={fTL.y + lip} width={fTR.x - fTL.x} height={fBL.y - fTL.y - lip} fill="#2f6b4f" />
+      <defs>
+        <linearGradient id="ki-cupboardlight" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="rgba(255,240,200,0.06)" />
+          <stop offset="1" stopColor="rgba(255,240,200,0.16)" />
+        </linearGradient>
+      </defs>
       {Array.from({ length: DOORS }, (_, k) => {
         const dx = fTL.x + k * doorW;
-        return (
-          <g key={k}>
-            <rect x={dx + 5} y={fTL.y + lip + 8} width={doorW - 10} height={fBL.y - fTL.y - lip - 18} rx="3" fill="#357a5a" stroke="#24543e" strokeWidth="2" />
-            <rect x={dx + doorW / 2 - 6} y={fTL.y + lip + 14} width="12" height="4" rx="2" fill="#e0b04a" />
-          </g>
-        );
+        return <CounterDoor key={k} k={k} x={dx + 5} y={fTL.y + lip + 8} w={doorW - 10} h={fBL.y - fTL.y - lip - 18} handleY={fTL.y + lip + 14} />;
       })}
       <rect x={fBL.x} y={fBL.y - 6} width={fBR.x - fBL.x} height="6" fill="#1f4d3a" />
       {/* dessus du plan de travail (fuit vers le mur), tranche droite, chant avant */}
@@ -675,10 +855,60 @@ function Stove({ ideas, onOpenList }: { ideas: GiftIdeaRow[]; onOpenList: () => 
   );
 }
 
-// Horloge murale à balancier (régulateur) : les aiguilles donnent l'heure réelle
+// Horloge murale à balancier (régulateur) : les aiguilles donnent l'heure réelle.
+// Le 12 décembre, elle s'arrête pour tout le monde (aiguilles figées, balancier immobile, plus de
+// tic-tac). Remontoir : on glisse la clé en laiton (poche) sur le cadran → elle se plante dans le trou
+// et tourne trois fois, l'horloge sonne et repart, une carte (au hasard) tombe au fond du coffre du
+// balancier et la porte vitrée s'ouvre ; un toucher sort la carte en grand, elle part dans la poche.
+// Tant que l'horloge marche, la clé est refusée (clock.ts).
 const CLOCK = { cx: 680, cy: 212, r: 21 };
+// trou de remontoir (sur le cadran, en bas à gauche du centre)
+const WIND = { x: 671, y: 219 };
+// PROVISOIRE (tests, en développement seulement) : arrête l'horloge comme le 12 décembre / la remet en
+// marche ; chaque toucher rend aussi la clé (remise à zéro de l'horloge sur l'appareil et le compte).
+function TestClockButton() {
+  const testStop = useTestClockStop();
+  return (
+    <>
+      <button className="ki-testclock" onClick={() => void resetBuffetCard()} title="Test : remettre la carte de la boîte à biscuits">
+        ↺ Biscuits
+      </button>
+      <button className="ki-testclock" onClick={() => void setTestClockStop(!testStop)} title="Test : simuler le 12 décembre">
+        {testStop ? "▶ Horloge" : "⏸ Horloge"}
+      </button>
+    </>
+  );
+}
+
+// PROVISOIRE (tests, en développement) : remet la carte de la boîte à biscuits à prendre (appareil + compte)
+async function resetBuffetCard() {
+  try {
+    localStorage.removeItem(BUFFET_CARD_STORAGE);
+  } catch {}
+  await fetch("/api/progress?only=buffet", { method: "DELETE" }).catch(() => {});
+  window.dispatchEvent(new Event(PROGRESS_EVENT));
+}
+
+// heure où l'horloge s'est arrêtée (aiguilles figées)
+const STOPPED_AT = { h: 9, m: 12 };
 function Clock() {
-  useAmbience("tictac"); // tic-tac discret, au rythme du balancier
+  const wound = useClockWound();
+  const stopDay = useClockStopDay();
+  const cardTaken = useClockCardTaken();
+  // juste après avoir glissé la clé : elle tourne, puis la carte tombe, puis la porte s'ouvre
+  const windPhase = useWindPhase();
+  const turning = windPhase === "turning";
+  // arrêtée : à partir du 12, tant que la personne ne l'a pas remontée (la clé tourne encore)
+  const stopped = stopDay && (!wound || turning);
+  useAmbience("tictac", !stopped); // tic-tac discret, au rythme du balancier
+  const [shown, setShown] = useState<{ card: string; rarity: CardRarity; isNew: boolean } | null>(null);
+  const pickCard = () => {
+    const { card, rarity, isNew } = takeClockCard();
+    playEffect("carte", isNew);
+    setShown({ card, rarity, isNew });
+  };
+  // une fois la carte prise, la porte se referme et la clé disparaît (son rôle est terminé)
+  const open = wound && windPhase === "idle" && !cardTaken;
   // 10 h 10 au rendu serveur, puis l'heure de l'appareil (mise à jour chaque minute)
   const [now, setNow] = useState<{ h: number; m: number }>({ h: 10, m: 10 });
   useEffect(() => {
@@ -691,8 +921,9 @@ function Clock() {
     return () => clearInterval(id);
   }, []);
   const { cx, cy, r } = CLOCK;
-  const hourA = ((now.h + now.m / 60) / 12) * 360;
-  const minA = (now.m / 60) * 360;
+  const shownTime = stopped ? STOPPED_AT : now;
+  const hourA = ((shownTime.h + shownTime.m / 60) / 12) * 360;
+  const minA = (shownTime.m / 60) * 360;
   return (
     <g>
       <defs>
@@ -739,7 +970,7 @@ function Clock() {
       {/* cadran : lunette en laiton, chiffres romains */}
       <circle cx={cx} cy={cy} r={r + 4} fill="url(#ki-brass)" />
       <circle cx={cx} cy={cy} r={r + 1} fill="#7d5a1c" />
-      <circle cx={cx} cy={cy} r={r} fill="url(#ki-clockface)" />
+      <circle cx={cx} cy={cy} r={r} fill="url(#ki-clockface)" className="ki-clock-dial" />
       <circle cx={cx} cy={cy} r={r - 4} fill="none" stroke="rgba(60,40,20,0.35)" strokeWidth="0.6" />
       {Array.from({ length: 12 }, (_, k) => {
         const a = (k / 12) * Math.PI * 2;
@@ -763,10 +994,26 @@ function Clock() {
           {t}
         </text>
       ))}
+      {/* trou de remontoir (bague en laiton) */}
+      <circle cx={WIND.x} cy={WIND.y} r="2.3" fill="url(#ki-brass)" stroke="#7d5a1c" strokeWidth="0.5" />
+      <circle cx={WIND.x} cy={WIND.y} r="1.1" fill="#2a160a" />
       <path d={`M${cx} ${cy + 2} V${cy - 10}`} stroke="#2a1a10" strokeWidth="2.4" strokeLinecap="round" transform={`rotate(${hourA} ${cx} ${cy})`} />
       <path d={`M${cx} ${cy + 3} V${cy - 16}`} stroke="#2a1a10" strokeWidth="1.4" strokeLinecap="round" transform={`rotate(${minA} ${cx} ${cy})`} />
       <circle cx={cx} cy={cy} r="2" fill="#c99532" />
       <path d={`M${cx - 14} ${cy - 12} A19 19 0 0 1 ${cx - 2} ${cy - 18}`} stroke="#fff" strokeWidth="2" fill="none" opacity="0.6" strokeLinecap="round" />
+      {/* la clé en laiton plantée dans le trou : vue de face, on ne voit que la tranche de sa poignée */}
+      {wound && !cardTaken && (
+        <g className={`ki-windkey ${turning ? "is-turning" : ""}`}>
+          <path
+            d={`M${WIND.x} ${WIND.y - 7} q2.2 0 2.2 2.6 q0 1.6 -1 2.4 V${WIND.y + 2} q1 0.8 1 2.4 q0 2.6 -2.2 2.6 q-2.2 0 -2.2 -2.6 q0 -1.6 1 -2.4 V${WIND.y - 2} q-1 -0.8 -1 -2.4 q0 -2.6 2.2 -2.6Z`}
+            fill="#d9a441"
+            stroke="#6e4a14"
+            strokeWidth="0.6"
+          />
+          <circle cx={WIND.x} cy={WIND.y} r="1.6" fill="#b88a2e" stroke="#6e4a14" strokeWidth="0.4" />
+          <path d={`M${WIND.x - 0.8} ${WIND.y - 5.6} V${WIND.y - 3.6}`} stroke="#fff0b8" strokeWidth="0.6" strokeLinecap="round" />
+        </g>
+      )}
 
       {/* coffre du balancier : fond, poids sur chaînes, balancier */}
       <path d="M664 336 V266 a16 16 0 0 1 32 0 V336Z" fill="#c99532" />
@@ -778,16 +1025,38 @@ function Clock() {
             <rect x={x - 3} y={k ? 288 : 300} width="6" height="18" rx="2" fill="url(#ki-brass)" />
           </g>
         ))}
-        <g className="ki-pendulum">
+        <g className={`ki-pendulum ${stopped ? "is-stopped" : ""}`}>
           <path d="M680 254 V300" stroke="#c99532" strokeWidth="1.6" />
           <path d="M676 262 Q680 272 684 262 M676 262 V286 M684 262 V286" stroke="#c99532" strokeWidth="1" fill="none" />
           <circle cx="680" cy="308" r="9" fill="url(#ki-bob)" />
           <circle cx="680" cy="308" r="5.5" fill="none" stroke="#8a6520" strokeWidth="0.8" />
         </g>
+        {/* carte cachée au fond, appuyée contre la paroi (visible une fois la porte ouverte) */}
+        {wound && !turning && !cardTaken && (
+          <g
+            className={`ki-clockcard ${windPhase === "dropping" ? "is-falling" : ""}`}
+            style={{ cursor: "pointer" }}
+            onClick={(e) => {
+              e.stopPropagation();
+              pickCard();
+            }}
+            role="button"
+            aria-label="Prendre la carte"
+          >
+            <g transform="rotate(-7 680 320)">
+              <CardBack x={670} y={304} w={20} id="clock-cb" />
+            </g>
+            {/* zone de toucher : toute la fenêtre du balancier */}
+            <rect x="666" y="252" width="28" height="84" fill="transparent" />
+          </g>
+        )}
       </g>
-      {/* vitre */}
-      <path d="M672 262 V328" stroke="#fff" strokeWidth="2" opacity="0.25" strokeLinecap="round" />
-      <circle cx="694" cy="300" r="1.6" fill="url(#ki-brass)" />
+      {/* porte vitrée du balancier (charnière à gauche) : elle pivote vers nous une fois l'horloge remontée */}
+      <g className={`ki-clockdoor ${open ? "is-open" : ""}`}>
+        <path d="M666 334 V266 a14 14 0 0 1 28 0 V334Z" fill="rgba(255,255,255,0.05)" stroke="#c99532" strokeWidth="1.4" />
+        <path d="M672 262 V328" stroke="#fff" strokeWidth="2" opacity="0.25" strokeLinecap="round" />
+        <circle cx="694" cy="300" r="1.6" fill="url(#ki-brass)" />
+      </g>
 
       {/* socle + pendentif */}
       <rect x="648" y="336" width="64" height="7" rx="2" fill="#7d4a22" />
@@ -802,6 +1071,7 @@ function Clock() {
       ].map(([x, y], k) => (
         <circle key={k} cx={x} cy={y} r="2.6" fill="#d01c2a" />
       ))}
+      {shown && <CardView card={shown.card} rarity={shown.rarity} isNew={shown.isNew} onClose={() => setShown(null)} />}
     </g>
   );
 }
@@ -1056,6 +1326,7 @@ export default function KitchenInterior({
         focusPoints={FOCUS_POINTS}
         background="#3a2a1a"
         onExit={onExit}
+        tools={process.env.NODE_ENV === "development" ? <TestClockButton /> : undefined}
         overlay={
           inspect !== null ? (
             <KitchenCloseup day={inspect} ideas={participants} onSaveIdeas={onSaveIdeas} meId={meId} onLogin={onLogin} onClose={() => setInspect(null)} />
@@ -1225,9 +1496,76 @@ export default function KitchenInterior({
           from { opacity: 0.8; }
           to { opacity: 1; }
         }
+        /* clé de remontoir : trois tours (avec une pause à chaque tour, le temps de reprendre la clé) */
+        .ki-windkey {
+          transform-origin: 671px 219px;
+        }
+        .ki-windkey.is-turning {
+          animation: ki-wind 1.9s ease-in-out 0.1s both;
+        }
+        @keyframes ki-wind {
+          0% { transform: rotate(0deg); }
+          28%, 36% { transform: rotate(360deg); }
+          64%, 72% { transform: rotate(720deg); }
+          100% { transform: rotate(1080deg); }
+        }
+        /* portes du buffet : pivotent vers nous sur leur charnière (vue en raccourci) */
+        .ki-cupboard {
+          cursor: pointer;
+        }
+        .ki-cupdoor {
+          transition: transform 0.45s cubic-bezier(0.3, 0.8, 0.4, 1.05);
+        }
+        .ki-cupdoor.is-open {
+          transform: scaleX(-0.22);
+        }
+        .ki-cupdoor-handle {
+          transition: opacity 0s linear 0.2s;
+        }
+        .ki-cupdoor.is-open .ki-cupdoor-handle {
+          opacity: 0;
+        }
+        /* porte vitrée du balancier : pivote sur sa charnière gauche (vue en raccourci) */
+        .ki-clockdoor {
+          transform-origin: 665px 300px;
+          transition: transform 0.8s cubic-bezier(0.3, 0.8, 0.4, 1.1);
+        }
+        .ki-clockdoor.is-open {
+          transform: scaleX(-0.28);
+        }
+        .ki-clockcard {
+          animation: ki-cardpeek 2.2s ease-in-out infinite;
+        }
+        /* la carte, coincée dans le mécanisme, tombe au fond du coffre quand l'horloge repart */
+        .ki-clockcard.is-falling {
+          animation: ki-cardfall 0.75s cubic-bezier(0.5, 0, 0.75, 0) both;
+        }
+        @keyframes ki-cardfall {
+          0% { transform: translateY(-48px); opacity: 0.4; }
+          70% { transform: translateY(0); opacity: 1; }
+          84% { transform: translateY(-4px); }
+          100% { transform: translateY(0); }
+        }
+        @keyframes ki-cardpeek {
+          0%, 100% { filter: brightness(1); }
+          50% { filter: brightness(1.35) drop-shadow(0 0 2px rgba(230, 193, 106, 0.9)); }
+        }
         .ki-pendulum {
           transform-origin: 680px 254px;
           animation: ki-swing 1s ease-in-out infinite alternate;
+        }
+        .ki-pendulum.is-stopped {
+          animation: none;
+        }
+        /* PROVISOIRE (tests) : bouton « arrêter l'horloge », à gauche du bouton du son */
+        .ki-testclock {
+          height: 2.5rem;
+          padding: 0 0.7rem;
+          border-radius: 999px;
+          background: rgba(0, 0, 0, 0.45);
+          color: #fff;
+          font-size: 0.8rem;
+          white-space: nowrap;
         }
         @keyframes ki-swing {
           from { transform: rotate(-9deg); }

@@ -1,21 +1,27 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { rng } from "@/lib/rng";
 import { playEffect, useAmbience } from "@/lib/sound";
 import SleighShape from "../village/SleighShape";
 import RoomViewport from "./RoomViewport";
 import { GoldFrame } from "./Painting";
+import { BOOKCASE, Bookcase, BookcaseArt, type Project } from "./Bookcase";
 import { TreeBody, TreeGlow, TreeOrnaments, TreeStar } from "./IndoorTreeArt";
 
-// Salon de la maison familiale, dessiné dans un repère x∈[-100, 1100] × y∈[0, 800].
-//   lampadaire + fauteuil (chat) | fenêtre | cheminée (tableau, coupe) | fenêtre | grand sapin + cadeaux
+// Salon de la maison familiale, dessiné dans un repère x∈[-380, 1100] × y∈[0, 800].
+//   mur de côté (bibliothèque) | lampadaire + fauteuil (chat) | fenêtre | cheminée (tableau, coupe) | fenêtre | grand sapin + cadeaux
 // Le décor remplit la hauteur de l'écran ; sur téléphone on le fait défiler (glisser ou flèches),
 // sur un écran large il est centré et le mur/parquet se prolongent sur les côtés.
 
-const VIEW_X0 = -100;
-const VIEW_W = 1200;
+// élargi à gauche pour le mur de côté et sa bibliothèque (x jusqu'à -380)
+const VIEW_X0 = -380;
+const VIEW_W = 1480;
 const FIREPLACE_CX = 500;
+// arrêts des flèches (centre de chaque vue) : bibliothèque + lampadaire · chat + lampadaire + fenêtre ·
+// cheminée (entrée) · fenêtre de droite + sapin
+const FOCUS_POINTS = [-215, 130, FIREPLACE_CX, VIEW_X0 + VIEW_W];
 
 const WINDOWS = [200, 680]; // bord gauche du cadre de chaque fenêtre
 const WIN_Y = 220;
@@ -281,6 +287,327 @@ function RecordPlayer() {
   );
 }
 
+// --------------------------------------------------------------------------- mur de côté + bibliothèque
+// Mur perpendiculaire à gauche du lampadaire, vu en perspective : il part du coin (x = SIDE.corner)
+// et vient vers nous en s'agrandissant. Y = hauteur « comme sur le mur du fond » (0 haut, 600 sol).
+// Point de fuite proche du coin (vpx) : le mur fuit fortement, l'angle avec le mur du fond se lit
+// comme un angle droit (avec un point de fuite lointain, il paraissait ouvert, ~150°).
+const SIDE = { corner: -120, near: -380, vpx: 200, vpy: 330 };
+// échelle apparente du mur de côté à l'abscisse x (1 au coin, de plus en plus grand vers nous)
+const sideScale = (x: number) => (x - SIDE.vpx) / (SIDE.corner - SIDE.vpx);
+const sy = (x: number, Y: number) => SIDE.vpy + (Y - SIDE.vpy) * sideScale(x);
+// quadrilatère sur le mur de côté entre x1 et x2 (x1 > x2 : x1 côté fond), de la hauteur Y1 à Y2
+const sideQuad = (x1: number, x2: number, Y1: number, Y2: number) =>
+  `${x1},${sy(x1, Y1)} ${x2},${sy(x2, Y1)} ${x2},${sy(x2, Y2)} ${x1},${sy(x1, Y2)}`;
+
+// la bibliothèque (Bookcase.tsx) est plaquée sur ce mur entre ces deux x (u = 0 côté fond, 1 côté pièce)
+// (largeur 171 : la perspective l'allongeait trop à 190)
+const SHELF = { back: -160, front: -331 };
+const sideX = (u: number) => SHELF.back + (SHELF.front - SHELF.back) * u;
+const sideP: Project = (u, Y) => {
+  const x = sideX(u);
+  return [x, sy(x, Y)];
+};
+const sideF = (u: number) => sideScale(sideX(u));
+
+function SideWall({ onBookcase }: { onBookcase: () => void }) {
+  // le mur se prolonge jusqu'au bord gauche des écrans très larges
+  const { corner } = SIDE;
+  const near = -1500;
+  return (
+    <g>
+      {/* mur (papier peint, plus sombre : il est dans l'ombre), lambris, cimaise, plinthe */}
+      <polygon points={sideQuad(corner, near, -200, 600)} fill="url(#hi-paper)" />
+      <polygon points={sideQuad(corner, near, 465, 600)} fill="#3d1515" />
+      <polygon points={sideQuad(corner, near, 465, 473)} fill="#6b3a1f" />
+      <polygon points={sideQuad(corner, near, 588, 602)} fill="#4a2a16" />
+      <polygon points={sideQuad(corner, near, -200, 602)} fill="rgba(0,0,0,0.28)" />
+      {/* arête du coin */}
+      <path d={`M${corner} 0 V${sy(corner, 602)}`} stroke="rgba(0,0,0,0.35)" strokeWidth="3" />
+      <path d={`M${corner + 2} 0 V${sy(corner, 602)}`} stroke="rgba(255,220,180,0.08)" strokeWidth="1.5" />
+
+      {/* bibliothèque (clic : gros plan) */}
+      <g className="hi-bookcase" onClick={onBookcase} role="button" aria-label="Regarder la bibliothèque de près">
+        <Bookcase P={sideP} f={sideF} id="bks" />
+      </g>
+    </g>
+  );
+}
+
+// Vue tournée vers le mur de la bibliothèque (flèche gauche depuis l'angle) : le mur est vu de face et
+// la vue est décalée vers la gauche : seul le tiers gauche de la bibliothèque dépasse au bord droit,
+// avec une porte (fermée à clé) plus loin sur le mur.
+// Repère : mêmes hauteurs que le salon (cimaise 465, sol 600). Les motifs (#hi-paper, #hi-planks,
+// #hi-floorshade) sont ceux du dessin du salon, toujours présent dans la page.
+const WALL_VIEW = {
+  // bord droit de la vue : un tiers de la bibliothèque (largeur 220) visible
+  right: -220 + 220 / 3,
+};
+const frontWallP: Project = (u, Y) => [-220 * u, Y]; // u = 0 côté coin (à droite), u = 1 à gauche
+// Porte, à gauche de la bibliothèque. Dessinée dans un repère de base (haut du cadre à y = 250,
+// largeur 170), puis agrandie depuis le sol pour arriver en haut de la bibliothèque (corniche comprise),
+// en gardant ses proportions. right = bord droit du cadre une fois agrandie.
+const WALL_DOOR = { x: -480, w: 170, top: 250, right: -310 };
+const DOOR_SCALE = (600 - (BOOKCASE.top - 26)) / (600 - WALL_DOOR.top);
+const DOOR_T = `translate(${WALL_DOOR.right} 600) scale(${DOOR_SCALE}) translate(${-(WALL_DOOR.x + WALL_DOOR.w)} -600)`;
+// axe de la poignée (repère de base) : 30 du bord droit du cadre (chambranle 14 + 16)
+const DOOR_HANDLE = { x: WALL_DOOR.x + WALL_DOOR.w - 30, y: 432 };
+// bords du battant (repère de base, chambranle de 14)
+const DOOR_LEAF = { x0: WALL_DOOR.x + 14, x1: WALL_DOOR.x + WALL_DOOR.w - 14 };
+// trou de serrure (sous la poignée) : rond + fente
+const keyholePath = (x: number, y: number) => `M${x - 1.6} ${y + 18} h3.2 v7 h-3.2z M${x - 2.2} ${y + 18} a2.2 2.2 0 1 1 4.4 0 a2.2 2.2 0 1 1 -4.4 0z`;
+
+// Porte en bois à panneaux ; la poignée (bec-de-cane) s'abaisse mais la porte est fermée à clé
+function WallDoor() {
+  const { x, w, top } = WALL_DOOR;
+  const [rattle, setRattle] = useState(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  const tryOpen = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    playEffect("porte-fermee");
+    setRattle((n) => n + 1);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setRattle(0), 650);
+  };
+  const f = 14; // largeur du chambranle
+  const leaf = { x: x + f, y: top + f, w: w - 2 * f, h: 600 - top - f };
+  const pw = (leaf.w - 3 * 12) / 2; // largeur d'un panneau
+  const rows = [
+    { y: leaf.y + 16, h: 110 },
+    { y: leaf.y + 142, h: 160 },
+  ];
+  const { x: hx, y: hy } = DOOR_HANDLE;
+  return (
+    <g transform={DOOR_T}>
+      {/* ombre sur le mur + chambranle mouluré */}
+      <rect x={x - 4} y={top - 4} width={w + 8} height={600 - top + 6} fill="rgba(0,0,0,0.25)" />
+      <rect x={x} y={top} width={w} height={602 - top} fill="#5a3014" />
+      <rect x={x + 3} y={top + 3} width={w - 6} height={599 - top} fill="none" stroke="#8a5228" strokeWidth="1.5" />
+      {/* battant */}
+      <rect x={leaf.x} y={leaf.y} width={leaf.w} height={leaf.h} fill="#6b3a18" />
+      <rect x={leaf.x} y={leaf.y} width={leaf.w} height={leaf.h} fill="url(#hi-doorgrain)" />
+      {rows.map((r) =>
+        [0, 1].map((c) => {
+          const px = leaf.x + 12 + c * (pw + 12);
+          return (
+            <g key={`${r.y}-${c}`}>
+              <rect x={px} y={r.y} width={pw} height={r.h} rx="2" fill="#5e3215" />
+              <rect x={px + 5} y={r.y + 5} width={pw - 10} height={r.h - 10} rx="2" fill="#74401c" />
+              <path d={`M${px} ${r.y + r.h} V${r.y} H${px + pw}`} stroke="rgba(0,0,0,0.35)" strokeWidth="2" fill="none" />
+              <path d={`M${px + pw} ${r.y} V${r.y + r.h} H${px}`} stroke="rgba(255,220,170,0.18)" strokeWidth="1.5" fill="none" />
+            </g>
+          );
+        })
+      )}
+      {/* seuil */}
+      <rect x={x - 6} y="598" width={w + 12} height="6" fill="#4a2410" />
+
+      {/* petite plaque en laiton « Bureau », en haut du battant */}
+      <g>
+        <rect x={x + w / 2 - 31} y="298" width="62" height="20" rx="3" fill="rgba(0,0,0,0.35)" transform="translate(1.5 2)" />
+        <rect x={x + w / 2 - 31} y="298" width="62" height="20" rx="3" fill="#a8792a" />
+        <rect x={x + w / 2 - 29} y="300" width="58" height="16" rx="2" fill="#e0b04a" />
+        <path d={`M${x + w / 2 - 28} 301.5 h56`} stroke="#fff3c2" strokeWidth="1" opacity="0.6" />
+        <circle cx={x + w / 2 - 25} cy="308" r="1.3" fill="#7d5a1c" />
+        <circle cx={x + w / 2 + 25} cy="308" r="1.3" fill="#7d5a1c" />
+        <text x={x + w / 2} y="311.6" textAnchor="middle" fontSize="10.5" fontWeight="700" fontStyle="italic" fontFamily="Georgia, serif" fill="#4a2a10">
+          Bureau
+        </text>
+      </g>
+
+      {/* poignée en laiton, côté bibliothèque : plaque + serrure, bec-de-cane qui s'abaisse au toucher */}
+      <g className={`hi-door ${rattle ? "is-rattling" : ""}`} key={rattle}>
+        <rect x={hx - 5} y={hy - 12} width="10" height="44" rx="4" fill="#a8792a" />
+        <rect x={hx - 3.5} y={hy - 10.5} width="2" height="41" rx="1" fill="#e0b04a" opacity="0.6" />
+        <path d={keyholePath(hx, hy)} fill="#2a160a" className="hi-keyhole" />
+        <g className="hi-door-lever" style={{ transformOrigin: `${hx}px ${hy}px` }}>
+          <circle cx={hx} cy={hy} r="4.5" fill="#e0b04a" />
+          <rect x={hx - 26} y={hy - 2.8} width="27" height="5.6" rx="2.8" fill="#e0b04a" />
+          <path d={`M${hx - 24} ${hy - 1.5} h22`} stroke="#fff3c2" strokeWidth="1" opacity="0.7" />
+        </g>
+        {/* zone de clic plus large que la poignée (doigt) */}
+        <rect x={hx - 34} y={hy - 18} width="44" height="56" fill="transparent" className="hi-door-hit" onClick={tryOpen} role="button" aria-label="Poignée de la porte" />
+      </g>
+    </g>
+  );
+}
+
+// Paillasson devant la porte du bureau : un leurre. Au toucher, on le soulève (il se relève contre la
+// porte, on voit son dessous) : rien dessous, juste la trace de poussière. « Trop facile… », puis il
+// retombe à plat. Posé à plat sur le parquet (vu de face, comme le sol de cette vue), centré sur la porte.
+const MAT = (() => {
+  const doorW = WALL_DOOR.w * DOOR_SCALE;
+  const cx = WALL_DOOR.right - doorW / 2;
+  const w = (WALL_DOOR.w - 20) * DOOR_SCALE;
+  return { cx, w, x: cx - w / 2, y: 606, h: 46 };
+})();
+function DoorMat() {
+  const [lifted, setLifted] = useState(false);
+  const [toast, setToast] = useState(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const lift = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (lifted) return;
+    playEffect("paillasson", true);
+    setLifted(true);
+    timers.current.push(setTimeout(() => setToast(true), 350));
+    timers.current.push(
+      setTimeout(() => {
+        setLifted(false);
+        playEffect("paillasson", false);
+      }, 1900),
+    );
+    timers.current.push(setTimeout(() => setToast(false), 3000));
+  };
+  const { x, y, w, h, cx } = MAT;
+  const fiber = "#a8783a";
+  return (
+    <g>
+      {/* trace plus claire sur le parquet, sous le paillasson (poussière) : seule chose qu'on y trouve */}
+      <rect x={x + 3} y={y + 2} width={w - 6} height={h - 3} rx="3" fill="rgba(255,235,200,0.10)" />
+      <g className={`hi-mat ${lifted ? "is-lifted" : ""}`} style={{ transformOrigin: `${cx}px ${y}px` }} onClick={lift} role="button" aria-label="Le paillasson">
+        {/* ombre portée */}
+        <rect x={x + 2} y={y + 3} width={w} height={h} rx="3" fill="rgba(0,0,0,0.35)" className="hi-mat-shadow" />
+        {/* dessus : fibres de coco, bordure foncée, « Joyeux Noël » */}
+        <g className="hi-mat-top">
+          <rect x={x} y={y} width={w} height={h} rx="3" fill={fiber} />
+          <rect x={x} y={y} width={w} height={h} rx="3" fill="url(#hi-matfiber)" />
+          <rect x={x + 4} y={y + 3} width={w - 8} height={h - 6} rx="2" fill="none" stroke="#6b4318" strokeWidth="3" />
+          <text x={cx} y={y + h / 2 + 5} textAnchor="middle" fontSize="19" fontWeight="800" fontFamily="Georgia, serif" fill="#7a1a1a" transform={`translate(${cx} ${y + h / 2}) scale(1 0.8) translate(${-cx} ${-(y + h / 2)})`}>
+            Joyeux Noël
+          </text>
+          {[0.16, 0.84].map((t) => (
+            <path key={t} d={`M${x + w * t - 5} ${y + h / 2} l5 -6 l5 6 l-5 6z`} fill="#2e6b45" />
+          ))}
+        </g>
+        {/* dessous (visible une fois relevé) : caoutchouc foncé, picots */}
+        <g className="hi-mat-under">
+          <rect x={x} y={y} width={w} height={h} rx="3" fill="#3a2a1e" />
+          {Array.from({ length: 24 }, (_, k) => (
+            <circle key={k} cx={x + 10 + (k % 12) * ((w - 20) / 11)} cy={y + h * (k < 12 ? 0.33 : 0.67)} r="1.6" fill="#2a1d14" />
+          ))}
+        </g>
+      </g>
+      {toast && typeof document !== "undefined" && createPortal(<p className="hi-toast">Trop facile… la clé n&apos;est pas sous le paillasson !</p>, document.body)}
+    </g>
+  );
+}
+
+// Portemanteau perroquet en bois, entre la porte du bureau et la bibliothèque (vide pour l'instant :
+// un manteau pourra y être accroché plus tard). Pied à trois branches, anneau à mi-hauteur, patères en
+// haut ; un peu plus bas que la porte.
+const COAT_RACK = (() => {
+  const doorTop = 600 - (600 - WALL_DOOR.top) * DOOR_SCALE;
+  return { x: (WALL_DOOR.right + -220) / 2, top: 600 - (600 - doorTop) * 0.86 };
+})();
+function CoatRack() {
+  const { x, top } = COAT_RACK;
+  const wood = "#5a3014";
+  const light = "#8a5228";
+  const hookY = top + 26;
+  return (
+    <g>
+      {/* ombre sur le mur */}
+      <path d={`M${x + 7} ${top + 4} V598`} stroke="rgba(0,0,0,0.22)" strokeWidth="9" strokeLinecap="round" />
+      {/* pied : trois branches galbées */}
+      <path d={`M${x} 560 Q${x - 10} 586 ${x - 30} 600 M${x} 560 Q${x + 10} 586 ${x + 30} 600 M${x} 562 V602`} stroke={wood} strokeWidth="5" fill="none" strokeLinecap="round" />
+      <ellipse cx={x - 30} cy="600" rx="5" ry="2.2" fill="#3a1f0c" />
+      <ellipse cx={x + 30} cy="600" rx="5" ry="2.2" fill="#3a1f0c" />
+      {/* fût tourné */}
+      <rect x={x - 4} y={top + 8} width="8" height={562 - top} rx="3" fill={wood} />
+      <rect x={x - 2.6} y={top + 10} width="2" height={548 - top} rx="1" fill={light} opacity="0.7" />
+      {[top + 60, 470, 548].map((y) => (
+        <ellipse key={y} cx={x} cy={y} rx="6" ry="3" fill={light} stroke={wood} strokeWidth="1" />
+      ))}
+      {/* anneau porte-parapluies */}
+      <ellipse cx={x} cy="520" rx="16" ry="4.5" fill="none" stroke={wood} strokeWidth="2.6" />
+      <path d={`M${x - 14} 518 Q${x - 6} 516 ${x - 2} 517`} stroke={light} strokeWidth="1" fill="none" opacity="0.7" />
+      {/* patères : deux de profil (gauche, droite) et une de face, boules au bout */}
+      {[-1, 1].map((d) => (
+        <g key={d}>
+          <path d={`M${x} ${hookY} Q${x + d * 14} ${hookY - 2} ${x + d * 20} ${hookY - 16}`} stroke={wood} strokeWidth="3.4" fill="none" strokeLinecap="round" />
+          <circle cx={x + d * 20.5} cy={hookY - 17.5} r="3" fill={light} stroke={wood} strokeWidth="1" />
+          <path d={`M${x} ${hookY + 18} Q${x + d * 10} ${hookY + 17} ${x + d * 14} ${hookY + 7}`} stroke={wood} strokeWidth="2.8" fill="none" strokeLinecap="round" />
+          <circle cx={x + d * 14.5} cy={hookY + 6} r="2.4" fill={light} stroke={wood} strokeWidth="0.8" />
+        </g>
+      ))}
+      <circle cx={x} cy={hookY + 4} r="3.2" fill={light} stroke={wood} strokeWidth="1" />
+      {/* boule du sommet */}
+      <circle cx={x} cy={top + 6} r="6.5" fill={wood} />
+      <circle cx={x - 2} cy={top + 4} r="2.2" fill={light} opacity="0.8" />
+    </g>
+  );
+}
+
+function BookcaseWallView({ onBookcase, darkness }: { onBookcase: () => void; darkness: number }) {
+  // dessin très large, à la hauteur de l'écran et calé sur son bord droit : le bord droit coupe la
+  // bibliothèque au même endroit sur tous les écrans, les écrans larges voient plus de mur à gauche
+  const w = 4000;
+  return (
+    <svg
+      viewBox={`${WALL_VIEW.right - w} 0 ${w} 800`}
+      style={{ position: "absolute", top: 0, right: 0, height: "100%", width: "auto", aspectRatio: `${w} / 800` }}
+      aria-label="Le mur de la bibliothèque"
+    >
+      <defs>
+        {/* même parquet que dans le salon, tourné d'un quart de tour : face à ce mur, les lames viennent vers nous */}
+        <pattern id="hi-planks-turned" href="#hi-planks" patternTransform="rotate(90)" />
+        <linearGradient id="hi-doorspill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffd98a" stopOpacity="0.38" />
+          <stop offset="1" stopColor="#ffd98a" stopOpacity="0" />
+        </linearGradient>
+        <filter id="hi-doorspill-blur" x="-20%" y="-50%" width="140%" height="200%">
+          <feGaussianBlur stdDeviation="5" />
+        </filter>
+        {/* fibres de coco du paillasson */}
+        <pattern id="hi-matfiber" width="4" height="4" patternUnits="userSpaceOnUse">
+          <path d="M0 1 h4 M0 3 h4" stroke="#8a5e28" strokeWidth="0.8" opacity="0.6" />
+          <path d="M1 0 v4" stroke="#c4934e" strokeWidth="0.6" opacity="0.35" />
+        </pattern>
+        <pattern id="hi-doorgrain" width="12" height="60" patternUnits="userSpaceOnUse">
+          <path d="M3 0 q2 30 0 60 M9 0 q-2 30 0 60" stroke="#5a3014" strokeWidth="0.8" fill="none" opacity="0.5" />
+        </pattern>
+      </defs>
+      {/* parquet */}
+      <rect x="-5000" y="600" width="10000" height="200" fill="url(#hi-planks-turned)" />
+      <rect x="-5000" y="600" width="10000" height="200" fill="url(#hi-floorshade)" />
+      {/* mur : papier peint, boiserie, cimaise, plinthe (un peu dans l'ombre) */}
+      <rect x="-5000" y="-400" width="10000" height="1000" fill="url(#hi-paper)" />
+      <rect x="-5000" y="470" width="10000" height="130" fill="#3d1515" />
+      <rect x="-5000" y="465" width="10000" height="8" fill="#6b3a1f" />
+      <rect x="-5000" y="588" width="10000" height="14" fill="#4a2a16" />
+      <rect x="-5000" y="588" width="10000" height="2.5" fill="#7a4a26" />
+      <rect x="-5000" y="-400" width="10000" height="1002" fill="rgba(0,0,0,0.14)" />
+
+      <WallDoor />
+      <DoorMat />
+      <CoatRack />
+
+      <g className="hi-bookcase" onClick={onBookcase} role="button" aria-label="Regarder la bibliothèque de près">
+        <Bookcase P={frontWallP} f={() => 1} id="bkf" />
+      </g>
+
+      <rect x="-5000" y="-400" width="10000" height="1600" fill="#03050c" opacity={0.9 * darkness} pointerEvents="none" />
+      {/* pièce dans le noir : la pièce d'à côté est allumée, la lumière passe par le trou de la serrure
+          et sous la porte (filet entre le battant et le seuil, qui s'étale sur le parquet) */}
+      {darkness > 0.3 && (
+        <g transform={DOOR_T} opacity={Math.min(1, (darkness - 0.3) / 0.6)} pointerEvents="none">
+          <ellipse cx={DOOR_HANDLE.x} cy={DOOR_HANDLE.y + 21} rx="9" ry="12" fill="url(#hi-lampglow)" />
+          <path d={keyholePath(DOOR_HANDLE.x, DOOR_HANDLE.y)} fill="#ffd98a" filter="url(#hi-softglow)" />
+          <path d={keyholePath(DOOR_HANDLE.x, DOOR_HANDLE.y)} fill="#fff3c2" />
+          <path d={`M${DOOR_LEAF.x0} 603 H${DOOR_LEAF.x1} L${DOOR_LEAF.x1 + 14} 642 H${DOOR_LEAF.x0 - 14}Z`} fill="url(#hi-doorspill)" filter="url(#hi-doorspill-blur)" />
+          <rect x={DOOR_LEAF.x0} y="596" width={DOOR_LEAF.x1 - DOOR_LEAF.x0} height="3" fill="#ffd98a" filter="url(#hi-softglow)" />
+          <rect x={DOOR_LEAF.x0 + 2} y="596.8" width={DOOR_LEAF.x1 - DOOR_LEAF.x0 - 4} height="1.6" fill="#fff3c2" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
 function FloorLamp({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   return (
     <g>
@@ -434,6 +761,8 @@ export default function HouseInterior({
 
   // Gros plan sur le tableau
   const [zoom, setZoom] = useState(false);
+  // Gros plan sur la bibliothèque
+  const [bookZoom, setBookZoom] = useState(false);
 
   // Sources de lumière (toucher pour éteindre / rallumer)
   const [lights, setLights] = useState({ fire: true, tree: true, candle0: true, candle1: true, picture: true, floor: true });
@@ -486,9 +815,26 @@ export default function HouseInterior({
         viewX0={VIEW_X0}
         viewW={VIEW_W}
         focusX={FIREPLACE_CX}
+        focusPoints={FOCUS_POINTS}
         onExit={onExit}
+        leftView={<BookcaseWallView onBookcase={() => setBookZoom(true)} darkness={darkness} />}
         overlay={
-          zoom && (
+          <>
+            {
+          bookZoom ? (
+            <div className="hi-zoom" onClick={() => setBookZoom(false)}>
+              <figure className="hi-zoom-card is-tall">
+                <BookcaseArt />
+                <figcaption className="hi-plaque">
+                  <strong>La bibliothèque</strong>
+                  <span>Contes, romans et albums de Noël</span>
+                </figcaption>
+              </figure>
+              <button className="hi-zoom-close" aria-label="Fermer">
+                ✕
+              </button>
+            </div>
+          ) : zoom && (
         <div className="hi-zoom" onClick={() => setZoom(false)}>
           <figure className="hi-zoom-card">
             <svg viewBox="0 0 440 316" aria-label="La nuit du traîneau">
@@ -503,7 +849,8 @@ export default function HouseInterior({
             ✕
           </button>
         </div>
-          )
+          )}
+          </>
         }
       >
           <defs>
@@ -647,6 +994,7 @@ export default function HouseInterior({
           {/* plinthe */}
           <rect x="-1500" y="588" width="4000" height="14" fill="#4a2a16" />
           <rect x="-1500" y="588" width="4000" height="2.5" fill="#7a4a26" />
+          <SideWall onBookcase={() => setBookZoom(true)} />
 
           {/* lueur du feu sur la pièce */}
           <g className={`hi-fx ${lights.fire ? "" : "is-off"}`}>
@@ -1081,6 +1429,112 @@ export default function HouseInterior({
           animation: hi-twinkle 0.6s ease-in-out infinite;
         }
         /* --- tableau --- */
+        .hi-door-hit {
+          cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+        }
+        /* porte fermée à clé : la poignée s'abaisse, on secoue deux fois, elle remonte (comme le son) */
+        /* paillasson : se relève contre la porte (bascule sur son bord du fond), puis retombe */
+        .hi-mat {
+          cursor: pointer;
+          transition: transform 0.35s cubic-bezier(0.3, 0.7, 0.4, 1);
+        }
+        .hi-mat.is-lifted {
+          cursor: default;
+          transform: scaleY(-1.6);
+        }
+        .hi-mat-top,
+        .hi-mat-shadow {
+          transition: opacity 0s linear 0.17s;
+        }
+        .hi-mat-under {
+          opacity: 0;
+          transition: opacity 0s linear 0.17s;
+        }
+        .hi-mat.is-lifted .hi-mat-top,
+        .hi-mat.is-lifted .hi-mat-shadow {
+          opacity: 0;
+        }
+        .hi-mat.is-lifted .hi-mat-under {
+          opacity: 1;
+        }
+        .hi-door.is-rattling .hi-door-lever {
+          animation: hi-door-lever 0.6s ease-out;
+        }
+        .hi-door.is-rattling {
+          animation: hi-door-shake 0.6s linear;
+        }
+        @keyframes hi-door-lever {
+          0% { transform: none; }
+          15% { transform: rotate(-28deg); }
+          23% { transform: rotate(-24deg); }
+          50% { transform: rotate(-28deg); }
+          58% { transform: rotate(-25deg); }
+          100% { transform: none; }
+        }
+        @keyframes hi-door-shake {
+          0%, 17%, 100% { transform: none; }
+          19% { transform: translateX(-1.4px); }
+          26% { transform: none; }
+          51% { transform: translateX(-1px); }
+          58% { transform: none; }
+        }
+        .hi-bookcase {
+          cursor: zoom-in;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .hi-zoom-card.is-tall {
+          width: min(94vw, 620px, calc((100dvh - var(--header-height) - 6rem) * 0.616));
+        }
+        .bk-art {
+          touch-action: none;
+          cursor: pointer;
+          -webkit-user-select: none;
+          user-select: none;
+        }
+        .bk-art .bk-lifted {
+          transform: translateY(-9px);
+          filter: brightness(1.18);
+          transition: transform 0.08s ease-out;
+        }
+        /* petite boîte sous le doigt : elle glisse sur le côté, hors de la pile */
+        .bk-art .bk-slid {
+          transform: translateX(-12px);
+          filter: brightness(1.18);
+          transition: transform 0.1s ease-out;
+        }
+        .bk-cover {
+          transform-box: fill-box;
+          transform-origin: 50% 50%;
+          animation: bk-cover 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+        }
+        @keyframes bk-cover {
+          from { transform: translateY(30px) scale(0.25, 0.6); opacity: 0; }
+          to { transform: none; opacity: 1; }
+        }
+        .bk-openbook {
+          transform-box: fill-box;
+          transform-origin: 50% 50%;
+          animation: bk-open 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.05);
+        }
+        @keyframes bk-open {
+          from { transform: scale(0.5, 0.95); opacity: 0.4; }
+          to { transform: none; opacity: 1; }
+        }
+        .bk-cardback {
+          animation: bk-glint 2.2s ease-in-out infinite;
+        }
+        @keyframes bk-glint {
+          0%, 100% { filter: brightness(1); }
+          50% { filter: brightness(1.35) drop-shadow(0 0 3px rgba(230, 193, 106, 0.8)); }
+        }
+        .bk-light {
+          animation: bk-light 2.2s ease-in-out infinite;
+        }
+        @keyframes bk-light {
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.45; }
+        }
         .hi-frame {
           cursor: zoom-in;
           -webkit-tap-highlight-color: transparent;
@@ -1106,7 +1560,7 @@ export default function HouseInterior({
           width: min(94vw, 760px, calc((100dvh - var(--header-height) - 8rem) * 1.39));
           animation: hi-zoomin 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.05);
         }
-        .hi-zoom-card svg {
+        .hi-zoom-card > svg {
           width: 100%;
           height: auto;
           display: block;

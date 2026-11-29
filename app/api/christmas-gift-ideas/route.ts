@@ -11,6 +11,9 @@ export async function POST(req: Request) {
     if (!me) {
       return NextResponse.json({ error: "Connexion requise" }, { status: 401 });
     }
+    if (me.isGuest) {
+      return NextResponse.json({ error: "Les idées cadeaux sont réservées aux participants" }, { status: 403 });
+    }
     const { participantId, giftIdea1, giftIdea2, giftIdea3 } = await req.json();
     if (participantId && participantId !== me.id) {
       return NextResponse.json({ error: "Tu ne peux modifier que tes idées" }, { status: 403 });

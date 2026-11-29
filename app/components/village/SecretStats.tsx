@@ -1,16 +1,32 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CARD_NAMES } from "../cards/collection";
 
 // Panneau caché (triple-tape sur la porte de la maison tout à droite) : qui a trouvé quoi,
 // en chiffres anonymes, pour régler la difficulté des secrets l'an prochain.
 type Delay = { n: number; median: number; min: number; max: number } | null;
 type GameStats = { discovered: number; runs: number | null; scores: number; time: Delay };
+type CollectionStats = {
+  distinct: number[];
+  /** joueurs qui ont la carte spéciale (Père Noël) */
+  special?: number;
+  perCard: { id: string; n: number[] }[];
+  total: number;
+  players: number;
+  sachetsReceived: number;
+  sachetsOpened: number;
+  box: number;
+  unfiled: number;
+  unfiledPlayers: number;
+};
 type Stats = {
   participants: number;
   active: number;
   clue: number;
   clueTime: Delay;
+  card: { found: number; normale: number; faisceaux: number; radiant: number; time: Delay };
+  collection: CollectionStats;
   traineau: GameStats;
   boules: GameStats;
   both: number;
@@ -63,6 +79,74 @@ function TimeLine({ t }: { t: Delay }) {
   );
 }
 
+// Cartes à collectionner : progression, rennes en circulation, sachets, poche
+function CollectionBlock({ c, of }: { c: CollectionStats; of: number }) {
+  const maxD = Math.max(1, ...c.distinct);
+  const minCard = Math.min(...c.perCard.map((x) => x.n[0] + x.n[1] + x.n[2]));
+  return (
+    <>
+      <h3>🃏 Collections</h3>
+      <Bar label="🏆 Collection complète (9 rennes)" n={c.distinct[9] ?? 0} of={of} />
+      <Bar label="🎅 Carte spéciale (Père Noël)" n={c.special ?? 0} of={of} />
+      <p className="ss-hint">Joueurs selon le nombre de rennes différents :</p>
+      <div className="ss-dist">
+        {c.distinct.map((n, k) => (
+          <div key={k} className="ss-day" title={`${k} renne${k > 1 ? "s" : ""} : ${n} joueur${n > 1 ? "s" : ""}`}>
+            <em>{n || ""}</em>
+            <div className="ss-day-bar ss-dist-bar" style={{ height: `${(n / maxD) * 100}%` }} />
+            <span>{k}</span>
+          </div>
+        ))}
+      </div>
+
+      <h3>🦌 Rennes en circulation</h3>
+      <table className="ss-table">
+        <thead>
+          <tr>
+            <th />
+            <th>●</th>
+            <th>★</th>
+            <th>★★</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {c.perCard.map(({ id, n }) => {
+            const t = n[0] + n[1] + n[2];
+            return (
+              <tr key={id} className={t === minCard ? "ss-rare" : undefined}>
+                <td>{CARD_NAMES[id] ?? id}</td>
+                <td>{n[0]}</td>
+                <td>{n[1]}</td>
+                <td>{n[2]}</td>
+                <td>
+                  <strong>{t}</strong>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="ss-hint">en rouge : le renne le moins répandu (le plus recherché pour les échanges)</p>
+
+      <h3>📦 Cartes, sachets, boîte</h3>
+      <p className="ss-line">
+        <strong>{c.total}</strong> carte{c.total > 1 ? "s" : ""} en tout (doublons compris)
+        {c.players > 0 && <> · {(c.total / c.players).toFixed(1).replace(".", ",")} par joueur qui en a</>}
+      </p>
+      <p className="ss-line">
+        ✉️ {c.sachetsOpened} sachet{c.sachetsOpened > 1 ? "s" : ""} ouvert{c.sachetsOpened > 1 ? "s" : ""} sur {c.sachetsReceived} reçu
+        {c.sachetsReceived > 1 ? "s" : ""}
+      </p>
+      <Bar label="🎁 Carte de la boîte du haut prise" n={c.box} of={of} hint="petite boîte du haut, 2e étagère de la bibliothèque" />
+      <p className="ss-line">
+        👝 {c.unfiled} carte{c.unfiled > 1 ? "s" : ""} pas encore rangée{c.unfiled > 1 ? "s" : ""} (dans la poche), chez {c.unfiledPlayers} joueur
+        {c.unfiledPlayers > 1 ? "s" : ""}
+      </p>
+    </>
+  );
+}
+
 function GameLine({ g }: { g: GameStats }) {
   const plays = g.runs ?? g.scores;
   return (
@@ -81,6 +165,28 @@ const MOCK: Stats = {
   participants: 14,
   active: 12,
   clue: 4,
+  card: { found: 6, normale: 4, faisceaux: 2, radiant: 0, time: { n: 6, median: 2 * 86400000 + 5 * 3600000, min: 40 * 60000, max: 8 * 86400000 } },
+  collection: {
+    distinct: [6, 0, 1, 1, 1, 2, 1, 0, 0, 0],
+    perCard: [
+      { id: "rudolph", n: [3, 1, 0] },
+      { id: "tornade", n: [2, 1, 1] },
+      { id: "danseur", n: [1, 0, 0] },
+      { id: "furie", n: [3, 2, 0] },
+      { id: "fringant", n: [2, 1, 0] },
+      { id: "comete", n: [2, 0, 1] },
+      { id: "cupidon", n: [1, 1, 0] },
+      { id: "tonnerre", n: [2, 1, 0] },
+      { id: "eclair", n: [2, 0, 0] },
+    ],
+    total: 29,
+    players: 6,
+    sachetsReceived: 6,
+    sachetsOpened: 5,
+    box: 4,
+    unfiled: 7,
+    unfiledPlayers: 3,
+  },
   clueTime: { n: 4, median: 280800000, min: 19200000, max: 784800000 },
   traineau: { discovered: 3, runs: 27, scores: 19, time: { n: 3, median: 349200000, min: 27600000, max: 882000000 } },
   boules: { discovered: 9, runs: 64, scores: 51, time: { n: 8, median: 5700000, min: 240000, max: 183600000 } },
@@ -95,7 +201,7 @@ export default function SecretStats({ onClose }: { onClose: () => void }) {
   const [mock, setMock] = useState(DEV);
   useEffect(() => {
     fetch("/api/stats", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((r) => (r.status === 403 ? Promise.reject("refus") : r.ok ? r.json() : Promise.reject()))
       .then(setReal)
       .catch(() => setError(true));
   }, []);
@@ -130,8 +236,16 @@ export default function SecretStats({ onClose }: { onClose: () => void }) {
             <GameLine g={stats.boules} />
             <Bar label="🛷 Traîneau volant découvert" n={stats.traineau.discovered} of={of} hint="étoiles de Cassiopée touchées dans le ciel" />
             <GameLine g={stats.traineau} />
+            <Bar label="🃏 Album trouvé (au moins une carte)" n={stats.card.found} of={of} hint="carte de dos sur la page de titre de l'album violet du salon" />
+            <TimeLine t={stats.card.time} />
+            <p className="ss-hint">
+              Raretés des cartes différentes trouvées : ● {stats.card.normale} commune{stats.card.normale > 1 ? "s" : ""} · ★ {stats.card.faisceaux} rare{stats.card.faisceaux > 1 ? "s" : ""} · ★★{" "}
+              {stats.card.radiant} super rare{stats.card.radiant > 1 ? "s" : ""}
+            </p>
             <Bar label="🏆 Les deux mini-jeux" n={stats.both} of={of} />
             <Bar label="🤷 Aucun mini-jeu" n={stats.none} of={of} />
+
+            <CollectionBlock c={stats.collection} of={of} />
 
             <h3>📅 Cases du calendrier ouvertes</h3>
             <div className="ss-days">
@@ -261,6 +375,50 @@ export default function SecretStats({ onClose }: { onClose: () => void }) {
         .ss-day span {
           font-size: 0.5rem;
           color: rgba(255, 255, 255, 0.5);
+        }
+        .ss-dist {
+          display: grid;
+          grid-template-columns: repeat(10, 1fr);
+          gap: 3px;
+          height: 4.5rem;
+          margin-top: 0.4rem;
+        }
+        .ss-dist-bar {
+          background: #ffd166;
+        }
+        .ss-dist em {
+          font-size: 0.6rem;
+          font-style: normal;
+          color: #fff;
+        }
+        .ss-table {
+          width: 100%;
+          margin-top: 0.4rem;
+          border-collapse: collapse;
+          font-size: 0.8rem;
+        }
+        .ss-table th {
+          font-weight: 600;
+          color: #ffd166;
+        }
+        .ss-table td,
+        .ss-table th {
+          padding: 0.15rem 0.3rem;
+          text-align: center;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .ss-table td:first-child {
+          text-align: left;
+        }
+        .ss-table tr.ss-rare td {
+          color: #ff9a80;
+        }
+        .ss-line {
+          margin-top: 0.4rem;
+          font-size: 0.84rem;
+        }
+        .ss-line strong {
+          color: #ffd166;
         }
         .ss-card > button {
           margin-top: 1.1rem;

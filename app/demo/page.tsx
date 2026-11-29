@@ -4,6 +4,8 @@ const ACCUEILS = [
   { href: "/demo/avent", title: "Calendrier de l'Avent", desc: "24 cases, celle du jour s'ouvre.", emoji: "📅" },
   { href: "/demo/boule", title: "Boule à neige", desc: "Touche, glisse ou secoue le téléphone.", emoji: "🔮" },
   { href: "/demo/compte-a-rebours", title: "Compte à rebours", desc: "Jusqu'au 25 décembre.", emoji: "⏳" },
+  { href: "/demo/affiche", title: "Affiche à partager", desc: "Bande-annonce en image pour le groupe (bouton de téléchargement).", emoji: "🖼️" },
+  { href: "/demo/carte", title: "Carte à collectionner", desc: "Rudolph : commune, rare et super rare (provisoire).", emoji: "🃏" },
 ];
 
 const JEUX = [

@@ -8,7 +8,14 @@ export const setProgressLoggedIn = (v: boolean) => {
   loggedIn = v;
 };
 
-export function pushProgress(p: { openedDays?: number[]; discoveredGames?: string[]; clueFound?: boolean }) {
+export function pushProgress(p: {
+  openedDays?: number[];
+  discoveredGames?: string[];
+  clueFound?: boolean;
+  cards?: Record<string, string>;
+  items?: string[];
+  copies?: { u: string; id: string; r: string }[];
+}) {
   if (!loggedIn) return;
   fetch("/api/progress", {
     method: "POST",
