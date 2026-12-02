@@ -29,6 +29,8 @@ type Stats = {
   collection: CollectionStats;
   traineau: GameStats;
   boules: GameStats;
+  enclos: { discovered: number; played: number; maxLevel: number; top: number };
+  exchange: { listings: number; offers: number; accepted: number; pending: number };
   both: number;
   none: number;
   days: number[];
@@ -190,6 +192,8 @@ const MOCK: Stats = {
   clueTime: { n: 4, median: 280800000, min: 19200000, max: 784800000 },
   traineau: { discovered: 3, runs: 27, scores: 19, time: { n: 3, median: 349200000, min: 27600000, max: 882000000 } },
   boules: { discovered: 9, runs: 64, scores: 51, time: { n: 8, median: 5700000, min: 240000, max: 183600000 } },
+  enclos: { discovered: 5, played: 4, maxLevel: 6, top: 210 },
+  exchange: { listings: 7, offers: 11, accepted: 3, pending: 2 },
   both: 3,
   none: 3,
   days: [12, 12, 11, 11, 11, 10, 10, 10, 9, 10, 9, 9, 8, 9, 8, 8, 7, 8, 7, 6, 6, 5, 4, 2],
@@ -242,10 +246,25 @@ export default function SecretStats({ onClose }: { onClose: () => void }) {
               Raretés des cartes différentes trouvées : ● {stats.card.normale} commune{stats.card.normale > 1 ? "s" : ""} · ★ {stats.card.faisceaux} rare{stats.card.faisceaux > 1 ? "s" : ""} · ★★{" "}
               {stats.card.radiant} super rare{stats.card.radiant > 1 ? "s" : ""}
             </p>
+            <Bar label="🦌 Enclos découvert (jeu caché des rennes)" n={stats.enclos.discovered} of={of} hint="un programme caché dans la maison : à restaurer, puis à renommer" />
+            <p className="ss-line">
+              {stats.enclos.played} joueur{stats.enclos.played > 1 ? "s" : ""} ont fini au moins un niveau · meilleur niveau fini : <strong>{stats.enclos.maxLevel}</strong> · meilleur score :{" "}
+              <strong>{stats.enclos.top}</strong> pts
+            </p>
             <Bar label="🏆 Les deux mini-jeux" n={stats.both} of={of} />
             <Bar label="🤷 Aucun mini-jeu" n={stats.none} of={of} />
 
             <CollectionBlock c={stats.collection} of={of} />
+
+            <h3>🤝 Échanges de cartes</h3>
+            <p className="ss-line">
+              <strong>{stats.exchange.listings}</strong> annonce{stats.exchange.listings > 1 ? "s" : ""} publiée{stats.exchange.listings > 1 ? "s" : ""} ·{" "}
+              <strong>{stats.exchange.offers}</strong> offre{stats.exchange.offers > 1 ? "s" : ""} faite{stats.exchange.offers > 1 ? "s" : ""}
+            </p>
+            <p className="ss-line">
+              ✅ {stats.exchange.accepted} échange{stats.exchange.accepted > 1 ? "s" : ""} accepté{stats.exchange.accepted > 1 ? "s" : ""} · ⏳ {stats.exchange.pending} offre
+              {stats.exchange.pending > 1 ? "s" : ""} en attente
+            </p>
 
             <h3>📅 Cases du calendrier ouvertes</h3>
             <div className="ss-days">

@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { scoresClosed } from "@/lib/scoresClose";
+import { enclosTop } from "@/lib/enclos";
 
 const GAMES = ["traineau", "boules"] as const;
 type Game = (typeof GAMES)[number];
@@ -29,8 +31,18 @@ function topScores(game: Game) {
 }
 
 // GET /api/christmas-high-score?game=traineau → top 3 du jeu
+// (?game=rennes : Enclos, classé par compte sur son score total, voir lib/enclos.ts et app/api/enclos)
 export async function GET(req: Request) {
-  const game = parseGame(new URL(req.url).searchParams.get("game"));
+  const asked = new URL(req.url).searchParams.get("game");
+  if (asked === "rennes") {
+    try {
+      return NextResponse.json(await enclosTop());
+    } catch (error) {
+      console.error("Erreur Enclos GET:", error);
+      return NextResponse.json({ error: "Erreur lors de la récupération des scores" }, { status: 500 });
+    }
+  }
+  const game = parseGame(asked);
   if (!game) {
     return NextResponse.json({ error: "Jeu inconnu" }, { status: 400 });
   }
@@ -50,6 +62,8 @@ export async function DELETE() {
   }
   try {
     const { count } = await prisma.highScore.deleteMany({ where: { game: { in: [...GAMES] } } });
+    // Enclos : remet aussi à zéro la progression et le score de tous les comptes
+    await prisma.participant.updateMany({ data: { enclosLevel: 1, enclosTotal: 0, enclosAt: null } });
     return NextResponse.json({ success: true, deleted: count });
   } catch (err) {
     console.error("Erreur HighScore DELETE:", err);
@@ -60,6 +74,10 @@ export async function DELETE() {
 // POST { pseudo, score, game, runId } → enregistre le score s'il entre dans le top 3, à
 // condition de venir d'une vraie partie (ticket valide, jamais utilisé) et d'être plausible.
 export async function POST(req: Request) {
+  // après le 24 décembre à minuit, les records sont figés
+  if (scoresClosed()) {
+    return NextResponse.json({ error: "Les records sont figés" }, { status: 403 });
+  }
   try {
     const body = await req.json();
     const game = parseGame(body?.game);

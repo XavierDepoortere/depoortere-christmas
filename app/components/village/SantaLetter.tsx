@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SantaEnvelope, useMyDraw } from "../shared/SantaReply";
 
 // Tirage au sort mis en scène : on écrit une lettre au Père Noël (son prénom), on la poste
 // dans la boîte aux lettres du village, une enveloppe cachetée revient ; on brise le cachet
 // pour découvrir à qui l'on offre un cadeau. Le tirage lui-même reste fait côté serveur
 // (POST /api/christmas-draws) pour la personne CONNECTÉE : un invité doit d'abord se connecter.
+// Propre à chaque joueur : une fois SON bureau ouvert (clé dorée), la réponse du Père Noël n'est plus ici
+// mais posée sur le bureau (house/Office.tsx) ; la boîte n'est plus qu'un gros plan avec un indice.
 
 // box : la boîte en gros plan ; lever son drapeau sort la lettre à écrire (write)
 type Step = "box" | "write" | "posting" | "envelope" | "open";
@@ -19,54 +22,31 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export default function SantaLetter({
   me,
   total,
+  officeOpen,
   onLogin,
   onClose,
 }: {
   me: { name: string } | null;
   total: number;
+  /** bureau de la maison ouvert par ce joueur : la réponse du Père Noël l'y attend */
+  officeOpen: boolean;
   onLogin: () => void;
   onClose: () => void;
 }) {
   // « loading » le temps de savoir si la lettre a déjà reçu sa réponse (pas de lettre qui clignote)
-  const [step, setStep] = useState<Step | "loading">("loading");
-  const [error, setError] = useState("");
-  const [already, setAlready] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [drawn, setDrawn] = useState("");
-  const [count, setCount] = useState<number | null>(null);
-
-  // Déjà tiré ? on arrive directement sur l'enveloppe de réponse (relu aussi après une
-  // connexion faite depuis la lettre).
   const meName = me?.name ?? null;
+  const myDraw = useMyDraw(meName);
+  const { drawn, already, count, error, sending } = myDraw;
+  const [stepState, setStep] = useState<Step>("box");
+  const step: Step | "loading" = myDraw.ready || stepState !== "box" ? stepState : "loading";
 
-  const [plate, setPlate] = useState("");
-  useEffect(() => {
-    setPlate(localStorage.getItem(PLATE_KEY) || "");
-  }, []);
+  // ouvert seulement après un clic (jamais rendu côté serveur) : on lit la plaque tout de suite
+  const [plate, setPlate] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem(PLATE_KEY) || ""));
   const writePlate = (v: string) => {
     setPlate(v);
     if (v.trim()) localStorage.setItem(PLATE_KEY, v);
     else localStorage.removeItem(PLATE_KEY);
   };
-  useEffect(() => {
-    let alive = true;
-    fetch("/api/christmas-draws")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!alive) return;
-        if (d) setCount(d.drawsCount);
-        // déjà tiré : la réponse revient quand on reposte la lettre (le serveur la renvoie)
-        if (d?.myDrawnName) {
-          setDrawn(cap(d.myDrawnName));
-          setAlready(true);
-        }
-        setStep((s) => (s === "loading" ? "box" : s));
-      })
-      .catch(() => alive && setStep((s) => (s === "loading" ? "box" : s)));
-    return () => {
-      alive = false;
-    };
-  }, [meName]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -76,30 +56,10 @@ export default function SantaLetter({
 
   const post = async () => {
     if (!me) return onLogin();
-    setSending(true);
-    setError("");
-    try {
-      const res = await fetch("/api/christmas-draws", { method: "POST" });
-      const data = await res.json();
-      if (typeof data.drawsCount === "number") setCount(data.drawsCount);
-      if (res.status === 401) {
-        setError("Ta connexion a expiré : reconnecte-toi pour poster ta lettre.");
-        return;
-      }
-      if (!res.ok || !data.drawnName) {
-        setError(data.error || "La lettre s'est perdue en route, réessaie !");
-        return;
-      }
-      setAlready(!!data.alreadyDrawn);
-      setDrawn(cap(data.drawnName));
-      setStep("posting");
-      await wait(1100);
-      setStep("envelope");
-    } catch {
-      setError("La lettre s'est perdue en route, réessaie !");
-    } finally {
-      setSending(false);
-    }
+    if (!(await myDraw.draw())) return;
+    setStep("posting");
+    await wait(1100);
+    setStep("envelope");
   };
 
   // le petit drapeau de la boîte : il se lève et la lettre au Père Noël apparaît
@@ -107,6 +67,8 @@ export default function SantaLetter({
   const [flagUp, setFlagUp] = useState(false);
   const flag = () => {
     if (!me) return onLogin();
+    // la réponse est sur le bureau de la maison : le drapeau ne fait plus rien
+    if (officeOpen) return;
     if (flagUp || step !== "box") return;
     setFlagUp(true);
     // lettre déjà partie : le drapeau sort directement la réponse du Père Noël
@@ -167,7 +129,7 @@ export default function SantaLetter({
                 {/* drapeau : baissé au repos, on le lève pour écrire la lettre */}
                 <g transform="translate(172.5 128)">
                   <g
-                    className={`sl-flag ${flagUp ? "is-up" : ""}`}
+                    className={`sl-flag ${flagUp ? "is-up" : ""} ${me && officeOpen ? "is-still" : ""}`}
                     role="button"
                     tabIndex={0}
                     aria-label={me ? "Lever le drapeau pour écrire au Père Noël" : "Se connecter pour écrire au Père Noël"}
@@ -201,7 +163,11 @@ export default function SantaLetter({
             </div>
             {me ? (
               <p className="sl-box-text">
-                {already ? "Tu as du courrier !" : "Lève le petit drapeau pour envoyer ta lettre au Père Noël !"}
+                {officeOpen
+                  ? "Pas de courrier ici… Le Père Noël a déposé sa réponse sur le bureau de la maison !"
+                  : already
+                    ? "Tu as du courrier !"
+                    : "Lève le petit drapeau pour envoyer ta lettre au Père Noël !"}
               </p>
             ) : (
               <>
@@ -250,24 +216,14 @@ export default function SantaLetter({
         )}
 
         {me && (step === "envelope" || step === "open") && (
-          <div className={`sl-envelope ${step === "open" ? "is-open" : ""}`}>
-            <div className="sl-env-back" />
-            <div className="sl-card">
-              <p>{already ? "Rappel : tu offres un cadeau à" : "Tu offres un cadeau à"}</p>
-              <strong>{drawn}</strong>
-              <p className="sl-secret">Chut… c&apos;est un secret !</p>
-              <button type="button" className="sl-post" onClick={onClose}>
-                Refermer
-              </button>
-            </div>
-            <div className="sl-env-front" />
-            <div className="sl-env-flap" />
-            {step === "envelope" && (
-              <button type="button" className="sl-seal" onClick={() => setStep("open")} aria-label="Briser le cachet">
-                PN
-              </button>
-            )}
-          </div>
+          <SantaEnvelope
+            to={me.name}
+            drawn={drawn}
+            already={already}
+            open={step === "open"}
+            seal={{ onClick: () => setStep("open") }}
+            onClose={onClose}
+          />
         )}
         {me && step === "envelope" && <p className="sl-hint">Une réponse du Père Noël ! Touche le cachet pour l&apos;ouvrir.</p>}
       </div>
@@ -382,107 +338,6 @@ export default function SantaLetter({
           line-height: 1.6rem;
         }
 
-        /* enveloppe : dos, carte qui sort, devant, rabat qui s'ouvre */
-        .sl-envelope {
-          position: relative;
-          width: min(86vw, 360px);
-          aspect-ratio: 3 / 2;
-          margin-top: 6rem;
-          animation: sl-arrive 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.1);
-          perspective: 800px;
-        }
-        .sl-env-back,
-        .sl-env-front {
-          position: absolute;
-          inset: 0;
-          border-radius: 6px;
-        }
-        .sl-env-back {
-          background: #b8111b;
-          box-shadow: 0 20px 40px rgba(0, 0, 0, 0.55);
-        }
-        .sl-env-front {
-          z-index: 2;
-          background:
-            linear-gradient(to top right, #d4202a 49.5%, transparent 50%) left / 50% 100% no-repeat,
-            linear-gradient(to top left, #c81c26 49.5%, transparent 50%) right / 50% 100% no-repeat,
-            linear-gradient(to top, #de2a33 0 45%, transparent 45%);
-          pointer-events: none;
-        }
-        .sl-env-flap {
-          position: absolute;
-          z-index: 3;
-          left: 0;
-          right: 0;
-          top: 0;
-          height: 58%;
-          background: linear-gradient(180deg, #e33a43, #c0161f);
-          clip-path: polygon(0 0, 100% 0, 50% 100%);
-          transform-origin: top;
-          transition: transform 0.5s ease-in, z-index 0s 0.25s;
-        }
-        .is-open .sl-env-flap {
-          transform: rotateX(180deg);
-          z-index: 0;
-        }
-        .sl-seal {
-          position: absolute;
-          z-index: 4;
-          left: 50%;
-          top: 58%;
-          width: 3.4rem;
-          height: 3.4rem;
-          margin: -1.7rem 0 0 -1.7rem;
-          border-radius: 50%;
-          border: 0;
-          background: radial-gradient(circle at 35% 30%, #ffe08a, #c99532 60%, #8a6520);
-          color: #6a4a10;
-          font: 700 1.05rem Georgia, serif;
-          box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4), inset 0 0 0 3px rgba(255, 240, 190, 0.5);
-          cursor: pointer;
-          animation: sl-pulse 1.6s ease-in-out infinite;
-        }
-        .sl-card {
-          position: absolute;
-          z-index: 1;
-          left: 7%;
-          right: 7%;
-          top: 6%;
-          bottom: 6%;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 0.2rem;
-          padding: 1rem;
-          border-radius: 4px;
-          background: #fffdf3;
-          color: #24345f;
-          text-align: center;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
-          transition: transform 0.7s cubic-bezier(0.3, 1.2, 0.4, 1) 0.35s, z-index 0s 0.7s;
-        }
-        .is-open .sl-card {
-          transform: translateY(-62%);
-          z-index: 5;
-        }
-        .sl-card p {
-          margin: 0;
-        }
-        .sl-card strong {
-          font-size: 2.1rem;
-          line-height: 2.8rem;
-          color: #1f6b45;
-        }
-        .sl-secret {
-          font-size: 0.85rem;
-          color: #c0161f;
-        }
-        .sl-card .sl-post {
-          margin-top: 0.4rem;
-          font-size: 0.85rem;
-          padding: 0.3rem 1rem;
-        }
         .sl-box {
           display: flex;
           flex-direction: column;
@@ -519,6 +374,12 @@ export default function SantaLetter({
           transform: rotate(0deg);
         }
         .sl-flag.is-up {
+          cursor: default;
+        }
+        .sl-flag.is-still,
+        .sl-flag.is-still:hover {
+          animation: none;
+          transform: rotate(90deg);
           cursor: default;
         }
         /* champ posé exactement sur la plaque (x 46→154, y 118→152 du dessin -10…230 × 270) */
@@ -603,12 +464,6 @@ export default function SantaLetter({
             opacity: 0;
           }
         }
-        @keyframes sl-arrive {
-          from {
-            transform: translateY(-60vh) rotate(-12deg);
-            opacity: 0;
-          }
-        }
         @keyframes sl-wiggle {
           0%,
           70%,
@@ -622,16 +477,9 @@ export default function SantaLetter({
             transform: rotate(86deg);
           }
         }
-        @keyframes sl-pulse {
-          50% {
-            transform: scale(1.08);
-          }
-        }
         @media (prefers-reduced-motion: reduce) {
           .sl-flag,
-          .sl-letter,
-          .sl-envelope,
-          .sl-seal {
+          .sl-letter {
             animation: none !important;
           }
         }

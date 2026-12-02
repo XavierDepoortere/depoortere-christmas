@@ -176,11 +176,8 @@ function Deco({ type }: { type: "photo" | "pinecones" | "bauble" }) {
         <g>
           <path d="M6 0 l6 -14" stroke="#7d5a1c" strokeWidth="1.6" />
           <rect x="-13" y="-34" width="26" height="32" rx="1.5" fill="#c99532" />
-          <rect x="-10" y="-31" width="20" height="26" fill="#1d3266" />
-          <circle cx="4" cy="-25" r="2.4" fill="#fff8e1" />
-          <path d="M-10 -11 q10 -6 20 0 V-5 H-10z" fill="#eef4ff" />
-          <path d="M-6 -11 v-5 l3 -3 l3 3 v5z" fill="#b3242f" />
-          <rect x="-4" y="-15" width="2" height="2" fill="#ffd166" />
+          {/* vieille photo de famille, sépia (public/paintings/biblio-photo.jpg) */}
+          <image href="/paintings/biblio-photo.jpg" x="-10" y="-31" width="20" height="26" preserveAspectRatio="xMidYMid slice" />
           <path d="M-13 -34 h26" stroke="#f6dc95" strokeWidth="1" />
         </g>
       );
@@ -561,23 +558,27 @@ function BoxCloseup({ k }: { k: number }) {
   );
 }
 
-// Clé ancienne en argent (anneau à gauche, panneton à droite), centrée sur l'origine, ~74 de long.
-// Réservée à la future clé du bureau (porte fermée à clé du salon) : elle n'est pas encore dans le jeu.
+// Clé du bureau (porte fermée à clé du salon) : clé ancienne dorée, du même laiton que la poignée de cette
+// porte (#a8792a, #e0b04a, reflet #fff3c2) ; anneau en trèfle à gauche, panneton à droite, centrée sur
+// l'origine, ~74 de long. Rangée dans le coffre-fort derrière le tableau du salon.
 export function DoorKeyArt() {
+  const dark = "#7a5414";
+  const gold = "#e0b04a";
+  const shade = "#a8792a";
   return (
     <g>
-      <path d="M-26 0 H34 M34 0 V9 H28 V5 H24 V10 H19 V0" stroke="#5f656e" strokeWidth="6.5" fill="none" strokeLinejoin="round" />
-      <path d="M-26 0 H34 M34 0 V9 H28 V5 H24 V10 H19 V0" stroke="#c9ced6" strokeWidth="4" fill="none" strokeLinejoin="round" />
-      <path d="M-24 -1 H32" stroke="#ffffff" strokeWidth="1" opacity="0.7" />
+      <path d="M-26 0 H34 M34 0 V9 H28 V5 H24 V10 H19 V0" stroke={dark} strokeWidth="6.5" fill="none" strokeLinejoin="round" />
+      <path d="M-26 0 H34 M34 0 V9 H28 V5 H24 V10 H19 V0" stroke={gold} strokeWidth="4" fill="none" strokeLinejoin="round" />
+      <path d="M-24 -1 H32" stroke="#fff3c2" strokeWidth="1" opacity="0.8" />
       {/* bagues sur la tige */}
-      <rect x="-16" y="-4" width="4" height="8" rx="1.5" fill="#a9afb8" stroke="#5f656e" strokeWidth="0.8" />
-      <rect x="8" y="-3.5" width="3" height="7" rx="1.2" fill="#a9afb8" stroke="#5f656e" strokeWidth="0.8" />
+      <rect x="-16" y="-4" width="4" height="8" rx="1.5" fill={shade} stroke={dark} strokeWidth="0.8" />
+      <rect x="8" y="-3.5" width="3" height="7" rx="1.2" fill={shade} stroke={dark} strokeWidth="0.8" />
       {/* anneau en trèfle */}
-      <circle cx="-34" cy="0" r="11" fill="#c9ced6" stroke="#5f656e" strokeWidth="1.5" />
+      <circle cx="-34" cy="0" r="11" fill={gold} stroke={dark} strokeWidth="1.5" />
       <circle cx="-38" cy="-4" r="3.2" fill="#2a160a" />
       <circle cx="-38" cy="4" r="3.2" fill="#2a160a" />
       <circle cx="-31" cy="0" r="3.2" fill="#2a160a" />
-      <path d="M-42 -6 A10 10 0 0 1 -30 -10" stroke="#ffffff" strokeWidth="1.2" fill="none" opacity="0.7" />
+      <path d="M-42 -6 A10 10 0 0 1 -30 -10" stroke="#fff3c2" strokeWidth="1.2" fill="none" opacity="0.8" />
     </g>
   );
 }

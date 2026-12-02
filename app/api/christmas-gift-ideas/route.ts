@@ -4,15 +4,12 @@ import { getSessionParticipant } from "@/lib/session";
 
 const clean = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 120) : null);
 
-// POST : chacun ne modifie QUE ses propres idées (personne connectée)
+// POST : chacun ne modifie QUE ses propres idées (personne connectée, famille ou invité)
 export async function POST(req: Request) {
   try {
     const me = await getSessionParticipant();
     if (!me) {
       return NextResponse.json({ error: "Connexion requise" }, { status: 401 });
-    }
-    if (me.isGuest) {
-      return NextResponse.json({ error: "Les idées cadeaux sont réservées aux participants" }, { status: 403 });
     }
     const { participantId, giftIdea1, giftIdea2, giftIdea3 } = await req.json();
     if (participantId && participantId !== me.id) {

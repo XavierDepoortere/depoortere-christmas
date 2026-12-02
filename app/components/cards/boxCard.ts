@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { PROGRESS_EVENT, pushProgress } from "../session/progressPush";
-import { BUFFET_CARD_ITEM, BUFFET_CARD_STORAGE, ALBUM_GIFT_ITEM, ALBUM_GIFT_STORAGE, BOX_CARD_ITEM, BOX_CARD_STORAGE, CLOCK_CARD_ITEM, CLOCK_CARD_STORAGE } from "../session/items";
+import { BUFFET_CARD_ITEM, BUFFET_CARD_STORAGE, SAFE_CARD_ITEM, SAFE_CARD_STORAGE, DESK_CARD_ITEM, DESK_CARD_STORAGE, TOWEL_CARD_ITEM, TOWEL_CARD_STORAGE, ALBUM_GIFT_ITEM, ALBUM_GIFT_STORAGE, BOX_CARD_ITEM, BOX_CARD_STORAGE, CLOCK_CARD_ITEM, CLOCK_CARD_STORAGE } from "../session/items";
 import { REINDEER_IDS, SPECIAL_CARD, SPECIAL_RARITY, CARDS_KEY, firstUid, newUid, readCollection, rollRarity, type CardRarity } from "./collection";
 import { addCopies, fileCopy } from "./pocket";
 
@@ -16,8 +16,9 @@ import { addCopies, fileCopy } from "./pocket";
 
 type Taken = { card: string; rarity: CardRarity; isNew: boolean };
 
-// fixed : carte imposée (carte spéciale) ; sinon un renne au hasard, rareté habituelle
-function hiddenCard(item: string, storage: string, fileInAlbum: boolean, fixed?: { card: string; rarity: CardRarity }) {
+// fixed : carte et/ou rareté imposées (carte spéciale, renne toujours radiant) ; sinon un renne au hasard,
+// rareté habituelle
+function hiddenCard(item: string, storage: string, fileInAlbum: boolean, fixed?: { card?: string; rarity?: CardRarity }) {
   const listeners = new Set<() => void>();
   const read = () => {
     try {
@@ -75,11 +76,30 @@ const albumGift = hiddenCard(ALBUM_GIFT_ITEM, ALBUM_GIFT_STORAGE, true);
 export const takeAlbumGift = albumGift.take;
 export const useAlbumGiftTaken = albumGift.useTaken;
 
-// derrière la porte de l'horloge de la cuisine (remontée avec la clé en laiton) : la carte spéciale
-// 010 (le Père Noël), qui part dans la poche comme celle de la boîte
-const clockCard = hiddenCard(CLOCK_CARD_ITEM, CLOCK_CARD_STORAGE, false, { card: SPECIAL_CARD, rarity: SPECIAL_RARITY });
+// derrière la porte de l'horloge de la cuisine (remontée avec la clé en laiton, à partir du 12/12) : un
+// renne au hasard, toujours radiant, qui part dans la poche — en attendant une nouvelle carte spéciale
+// (la 010 est désormais dans le coffre-fort du salon)
+const clockCard = hiddenCard(CLOCK_CARD_ITEM, CLOCK_CARD_STORAGE, false, { rarity: "radiant" });
 export const takeClockCard = clockCard.take;
 export const useClockCardTaken = clockCard.useTaken;
+
+// dans le coffre-fort du salon (derrière le tableau, combinaison) : la carte spéciale 010 (le Père Noël),
+// toujours radiante, qui part dans la poche
+const safeCard = hiddenCard(SAFE_CARD_ITEM, SAFE_CARD_STORAGE, false, { card: SPECIAL_CARD, rarity: SPECIAL_RARITY });
+export const takeSafeCard = safeCard.take;
+export const useSafeCardTaken = safeCard.useTaken;
+
+// dans le tiroir central du bureau (le meuble, dans la pièce « bureau ») : un renne au hasard, rareté
+// habituelle, qui part dans la poche
+const deskCard = hiddenCard(DESK_CARD_ITEM, DESK_CARD_STORAGE, false);
+export const takeDeskCard = deskCard.take;
+export const useDeskCardTaken = deskCard.useTaken;
+
+// glissée entre deux serviettes pliées du meuble-lavabo (salle de bain, porte de gauche) : seul un coin
+// dépasse ; un renne au hasard, rareté habituelle, qui part dans la poche
+const towelCard = hiddenCard(TOWEL_CARD_ITEM, TOWEL_CARD_STORAGE, false);
+export const takeTowelCard = towelCard.take;
+export const useTowelCardTaken = towelCard.useTaken;
 
 // dans la boîte à biscuits du buffet de la cuisine (4e placard) : un renne au hasard, qui part dans la poche
 const buffetCard = hiddenCard(BUFFET_CARD_ITEM, BUFFET_CARD_STORAGE, false);

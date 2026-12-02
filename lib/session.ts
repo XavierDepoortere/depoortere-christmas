@@ -107,6 +107,7 @@ export function publicMe(p: {
   items?: string[];
   copies?: unknown;
   isGuest?: boolean;
+  tradedAway?: string[];
 }) {
   const cards = cardRarities(p.cards);
   return {
@@ -118,6 +119,10 @@ export function publicMe(p: {
     cards,
     items: p.items ?? [],
     isGuest: !!p.isGuest,
-    copies: [...Object.entries(cards).map(([id, r]) => ({ u: firstUid(id), id, r })), ...storedCopies(p.copies)],
+    // exemplaires partis (laBonneCarte), premiers exemplaires compris : l'appareil doit les oublier
+    gone: p.tradedAway ?? [],
+    copies: [...Object.entries(cards).map(([id, r]) => ({ u: firstUid(id), id, r })), ...storedCopies(p.copies)].filter(
+      (c) => !(p.tradedAway ?? []).includes(c.u),
+    ),
   };
 }

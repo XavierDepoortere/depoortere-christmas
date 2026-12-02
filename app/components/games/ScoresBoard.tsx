@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CLUE_KEY, DISCOVERY_KEY, GAMES, GameId } from "./discovery";
 import { OPENED_KEY } from "../advent/gifts";
 import { CARDS_KEY } from "../cards/collection";
+import { PENDING_KEY, SAVE_KEY } from "./rennes/constants.ts";
 
 type Entry = { pseudo: string; score: number };
 
@@ -21,7 +22,8 @@ export default function ScoresBoard({
   onPlay: (id: GameId) => void;
   onClose?: () => void;
 }) {
-  const ids = Object.keys(GAMES) as GameId[];
+  // jeux classés (voir discovery.ts) ; Enclos : top 3 des comptes sur leur score total (même affichage)
+  const ids = (Object.keys(GAMES) as GameId[]).filter((id) => GAMES[id].ranked !== false);
   const [tops, setTops] = useState<Partial<Record<GameId, Entry[]>>>({});
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -45,7 +47,7 @@ export default function ScoresBoard({
     await fetch("/api/christmas-high-score", { method: "DELETE" }).catch(() => {});
     // et la progression enregistrée sur le compte connecté (sinon elle revient à la reconnexion)
     await fetch("/api/progress", { method: "DELETE" }).catch(() => {});
-    [DISCOVERY_KEY, CLUE_KEY, OPENED_KEY, CARDS_KEY, "pseudo", ...ids.map((id) => `record-${id}`)].forEach((k) => localStorage.removeItem(k));
+    [DISCOVERY_KEY, CLUE_KEY, OPENED_KEY, CARDS_KEY, SAVE_KEY, PENDING_KEY, "pseudo", ...ids.map((id) => `record-${id}`)].forEach((k) => localStorage.removeItem(k));
     window.location.reload();
   };
 

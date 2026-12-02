@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GAMES, GameId } from "./discovery";
 import { takeRun } from "./scoreRun";
+import { scoresClosed } from "@/lib/scoresClose";
 
 type Entry = { pseudo: string; score: number };
 
@@ -26,6 +27,9 @@ export default function GameOver({
   const [saving, setSaving] = useState(false);
   const [personal, setPersonal] = useState<{ best: number; isRecord: boolean } | null>(null);
 
+  // records figés après le 24 décembre à minuit : plus d'enregistrement possible
+  const [closed] = useState(() => scoresClosed());
+
   const recordChecked = useRef(false);
 
   useEffect(() => {
@@ -46,7 +50,7 @@ export default function GameOver({
   }, [game, score]);
 
   const qualifies =
-    top !== null && score > 0 && (top.length < 3 || score > Math.min(...top.map((e) => e.score)));
+    !closed && top !== null && score > 0 && (top.length < 3 || score > Math.min(...top.map((e) => e.score)));
 
   const save = async () => {
     const name = pseudo.trim();
@@ -123,6 +127,7 @@ export default function GameOver({
           </div>
         )}
         {saved && <p className="mt-3 text-green-400">✅ Score enregistré !</p>}
+        {closed && <p className="mt-3 text-sm text-white/70">🔒 Les records sont figés depuis le 24 décembre à minuit.</p>}
 
         <div className="mt-4 grid grid-cols-2 gap-2">
           <button onClick={onQuit} className="rounded-xl border border-white/25 py-3 font-semibold">

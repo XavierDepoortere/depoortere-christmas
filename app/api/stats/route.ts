@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     if (!canSeeStats(await getSessionParticipant())) return NextResponse.json({ error: "Accès réservé" }, { status: 403 });
-    const [people, runs, scores] = await Promise.all([
+    const [people, runs, scores, offers, listings] = await Promise.all([
       prisma.participant.findMany({
         select: {
           openedDays: true,
@@ -26,13 +26,19 @@ export async function GET() {
           cards: true,
           copies: true,
           items: true,
+          enclosLevel: true,
+          enclosTotal: true,
           _count: { select: { sessions: true } },
         },
       }),
       // parties lancées (tickets) : optionnel, la table peut manquer sur une base pas à jour
       prisma.gameRun.groupBy({ by: ["game"], _count: { _all: true } }).catch(() => null),
       prisma.highScore.groupBy({ by: ["game"], where: { game: { in: ["traineau", "boules"] } }, _count: { _all: true } }),
+      // échanges de cartes : offres par statut, annonces ouvertes ou closes
+      prisma.tradeOffer.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.listing.count(),
     ]);
+    const offerStatus = (s: string) => offers.find((o) => o.status === s)?._count._all ?? 0;
 
     // « actif » : s'est connecté au moins une fois, ou a une progression enregistrée
     const active = people.filter((p) => p._count.sessions > 0 || p.openedDays.length > 0 || p.discoveredGames.length > 0 || p.clueFound);
@@ -113,7 +119,7 @@ export async function GET() {
         return {
           // 1. progression : nombre de joueurs selon le nombre de rennes différents (0 à 9)
           distinct: Array.from({ length: REINDEER_IDS.length + 1 }, (_, k) => players.filter((x) => x.distinct === k).length),
-          // joueurs qui ont trouvé la carte spéciale (Père Noël, dans l'horloge)
+          // joueurs qui ont trouvé la carte spéciale (Père Noël, dans le coffre-fort du salon)
           special: players.filter((x) => x.special).length,
           // 2. exemplaires en circulation par renne : [communes, rares, super rares]
           perCard: REINDEER_IDS.map((id) => ({
@@ -135,6 +141,23 @@ export async function GET() {
       clueTime: delays((p) => p.clueFoundAt),
       traineau: game("traineau"),
       boules: game("boules"),
+      enclos: (() => {
+        // Enclos (jeu caché des rennes) : découvert, joué (au moins un niveau fini), meilleur niveau fini
+        const played = active.filter((p) => p.enclosLevel > 1 || p.enclosTotal > 0);
+        return {
+          discovered: has("rennes"),
+          played: played.length,
+          maxLevel: played.reduce((m, p) => Math.max(m, p.enclosLevel - 1), 0),
+          top: played.reduce((m, p) => Math.max(m, p.enclosTotal), 0),
+        };
+      })(),
+      exchange: {
+        // annonces publiées ; offres par statut (acceptée = échange fait)
+        listings,
+        offers: offers.reduce((s, o) => s + o._count._all, 0),
+        accepted: offerStatus("accepted"),
+        pending: offerStatus("pending"),
+      },
       both: active.filter((p) => p.discoveredGames.includes("traineau") && p.discoveredGames.includes("boules")).length,
       none: active.filter((p) => p.discoveredGames.length === 0).length,
       days,

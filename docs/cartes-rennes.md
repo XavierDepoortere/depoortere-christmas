@@ -125,15 +125,18 @@ Même bordure argentée et même mise en page pour toute la série, seule la cou
     remontoir, elle n'ouvre pas la porte du bureau). L'horloge marche jusqu'au **12 décembre** : ce jour-là
     elle s'arrête pour tout le monde (aiguilles figées sur 9 h 12, balancier immobile, plus de tic-tac).
     Avant, la clé glissée sur le cadran est refusée (« L'horloge est déjà remontée. »). Arrêtée, la clé se
-    plante dans le trou de remontoir et tourne trois fois, l'horloge sonne trois coups et repart, **la carte
-    spéciale 010 Père Noël** (type Temps, toujours Super rare, bordure dorée) tombe au fond du coffre du
-    balancier et la porte vitrée s'ouvre. Elle n'est jamais tirée au hasard (sachets, boîtes) et se range
-    dans sa pochette dorée en haut de la **page de titre** de l'album (`SPECIAL_CARD`, collection.ts).
+    plante dans le trou de remontoir et tourne trois fois, l'horloge sonne trois coups et repart, **un renne
+    au hasard, toujours Super rare** (en attendant une nouvelle carte spéciale prévue pour le 12/12) tombe au
+    fond du coffre du balancier et la porte vitrée s'ouvre.
     En développement, un bouton « ⏸ Horloge » (cuisine, à gauche du son) simule l'arrêt et remet
     l'horloge à zéro pour le compte (`DELETE /api/progress?only=horloge`).
     La toucher la sort en grand ; elle part dans la poche. La porte se referme alors et la clé, restée
     plantée dans le cadran (elle a quitté la poche), disparaît.
     Objets `horloge-remontee` et `horloge-carte` (code `house/clock.ts`, `cards/boxCard.ts`).
+  - **Coffre-fort du salon** (derrière le tableau pivotant, combinaison) : sur l'étagère, la clé dorée du
+    bureau et, debout de dos, **la carte spéciale 010 Père Noël** (type Temps, toujours Super rare, bordure
+    dorée). Jamais tirée au hasard (sachets, boîtes), elle se range dans sa pochette dorée en haut de la
+    **page de titre** de l'album (`SPECIAL_CARD`, collection.ts). Objet `coffre-carte` (`cards/boxCard.ts`).
   (Le dessin de clé en argent `DoorKeyArt` est gardé pour la future clé du bureau.)
 - **Ajouter une carte** (id en lettres a-z seulement) : son id dans `REINDEER_IDS` et à sa place dans `ALBUM` (collection.ts) ;
   elle sort alors au hasard comme les autres (sachets, boîte, page de titre de l'album) ;

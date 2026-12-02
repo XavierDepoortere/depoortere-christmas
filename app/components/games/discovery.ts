@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { PROGRESS_EVENT, pushProgress } from "../session/progressPush";
 
-export type GameId = "traineau" | "boules";
+export type GameId = "traineau" | "boules" | "rennes";
 
-export const GAMES: Record<GameId, { title: string; emoji: string; hint?: string }> = {
+// `ranked: false` : pas de tableau des scores. Enclos (rennes) est classé, mais par compte sur son score
+// total (lib/enclos.ts) : même affichage top 3 que les autres.
+export const GAMES: Record<GameId, { title: string; emoji: string; hint?: string; ranked?: boolean }> = {
   traineau: { title: "Traîneau volant", emoji: "🛷" },
   boules: { title: "Bataille de boules de neige", emoji: "❄️", hint: "Ramasse un peu de neige… et vise une maison." },
+  rennes: { title: "Enclos", emoji: "🦌", hint: "Un jeu caché quelque part dans la maison…" },
 };
 
 export const DISCOVERY_KEY = "jeux-decouverts";

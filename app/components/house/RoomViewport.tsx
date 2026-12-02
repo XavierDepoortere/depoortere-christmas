@@ -14,8 +14,11 @@ export default function RoomViewport({
   focusPoints,
   background = "#2a0f10",
   onExit,
+  exitLabel = "← Sortir",
   overlay,
   leftView,
+  arrows,
+  recenter,
   tools,
   children,
 }: {
@@ -27,11 +30,19 @@ export default function RoomViewport({
   focusPoints?: number[];
   background?: string;
   onExit: () => void;
+  /** texte du bouton de sortie (en haut à gauche) */
+  exitLabel?: string;
   /** éléments HTML au-dessus du décor (gros plans…) */
   overlay?: React.ReactNode;
-  /** vue « tournée » vers le mur de gauche (plein écran), atteinte par la flèche gauche depuis le
-   *  bord gauche du décor ; la flèche droite ramène dans la pièce */
-  leftView?: React.ReactNode;
+  /** vue(s) « tournée(s) » vers la gauche (plein écran) : la flèche gauche depuis le bord gauche du
+   *  décor amène à la première, puis chaque flèche gauche pivote vers la suivante ; la flèche droite
+   *  revient d'un cran (jusqu'à la pièce) */
+  leftView?: React.ReactNode | React.ReactNode[];
+  /** chevrons pris en main par la pièce (ex. pivoter la tête dans le couloir) : seuls ceux fournis
+   *  s'affichent, et ils remplacent le défilement */
+  arrows?: { left?: () => void; right?: () => void };
+  /** quand cette valeur change, le décor revient centré sur focusX */
+  recenter?: number;
   /** petits boutons en haut, à gauche du bouton du son */
   tools?: React.ReactNode;
   /** contenu SVG du décor */
@@ -42,8 +53,18 @@ export default function RoomViewport({
   const [offset, setOffset] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [hint, setHint] = useState(true);
-  const [turned, setTurned] = useState(false);
+  // 0 = face à la pièce, n = n-ième vue tournée vers la gauche
+  const [turned, setTurned] = useState(0);
+  const [turnDir, setTurnDir] = useState<-1 | 1>(-1);
+  const leftViews = leftView == null ? [] : Array.isArray(leftView) ? leftView : [leftView];
   const dragged = useRef(false);
+
+  // recentrage demandé par la pièce (ajusté pendant le rendu, sans effet)
+  const [lastRecenter, setLastRecenter] = useState(recenter);
+  if (recenter !== lastRecenter) {
+    setLastRecenter(recenter);
+    setOffset(null);
+  }
 
   useEffect(() => {
     const el = rootRef.current!;
@@ -105,19 +126,22 @@ export default function RoomViewport({
   const go = (dir: -1 | 1) => {
     setHint(false);
     if (turned) {
-      // on revient face à la pièce, au bord gauche du décor
-      if (dir > 0) setTurned(false);
+      // on pivote vers la vue suivante (gauche) ou on revient d'un cran (droite, jusqu'à la pièce)
+      if (dir < 0 && turned >= leftViews.length) return;
+      setTurnDir(dir);
+      setTurned(turned - dir);
       return;
     }
-    if (dir < 0 && leftView && x <= 4) {
-      setTurned(true);
+    if (dir < 0 && leftViews.length && x <= 4) {
+      setTurnDir(-1);
+      setTurned(1);
       return;
     }
     const next = dir < 0 ? [...stops].reverse().find((s) => s < x - 4) : stops.find((s) => s > x + 4);
     setOffset(next ?? (dir < 0 ? 0 : maxOffset));
   };
-  const canLeft = !turned && ((maxOffset > 0 && x > 4) || !!leftView);
-  const canRight = turned || (maxOffset > 0 && x < maxOffset - 4);
+  const canLeft = arrows ? !!arrows.left : turned ? turned < leftViews.length : (maxOffset > 0 && x > 4) || leftViews.length > 0;
+  const canRight = arrows ? !!arrows.right : turned || (maxOffset > 0 && x < maxOffset - 4);
 
   return (
     <div className="rv-root" ref={rootRef} style={{ background }}>
@@ -137,22 +161,26 @@ export default function RoomViewport({
         </svg>
       </div>
 
-      {turned && <div className="rv-turned">{leftView}</div>}
+      {turned > 0 && (
+        <div className={`rv-turned ${turnDir > 0 ? "is-back" : ""}`} key={turned}>
+          {leftViews[turned - 1]}
+        </div>
+      )}
 
       {canLeft && (
-        <button className="rv-arrow is-left" onClick={() => go(-1)} aria-label="Regarder à gauche">
+        <button className="rv-arrow is-left" onClick={() => (arrows?.left ? arrows.left() : go(-1))} aria-label="Regarder à gauche">
           ‹
         </button>
       )}
       {canRight && (
-        <button className="rv-arrow is-right" onClick={() => go(1)} aria-label="Regarder à droite">
+        <button className="rv-arrow is-right" onClick={() => (arrows?.right ? arrows.right() : go(1))} aria-label="Regarder à droite">
           ›
         </button>
       )}
       {maxOffset > 0 && <p className={`rv-hint ${hint ? "" : "is-hidden"}`}>← Glisse pour explorer →</p>}
 
       <button className="rv-exit" onClick={onExit}>
-        ← Sortir
+        {exitLabel}
       </button>
       {tools && <div className="rv-tools">{tools}</div>}
       <SoundToggle />
@@ -195,6 +223,14 @@ export default function RoomViewport({
         }
         @keyframes rv-turn-in {
           from { opacity: 0; transform: translateX(-18%); }
+          to { opacity: 1; transform: none; }
+        }
+        /* retour vers la droite : la vue précédente revient du côté droit */
+        .rv-turned.is-back {
+          animation-name: rv-turn-back;
+        }
+        @keyframes rv-turn-back {
+          from { opacity: 0; transform: translateX(18%); }
           to { opacity: 1; transform: none; }
         }
         .rv-svg {

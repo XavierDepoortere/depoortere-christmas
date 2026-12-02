@@ -6,9 +6,16 @@ import { playEffect } from "@/lib/sound";
 import XmasCard, { CARD_DEFS, CardMini } from "../cards/XmasCard";
 import { RARITY_LABEL, RARITY_PAGE, isSpecialCard, type CardRarity } from "../cards/collection";
 import { fileCopy, usePocketCopies } from "../cards/pocket";
-import { ClockKeyArt } from "./Bookcase";
+import { ClockKeyArt, DoorKeyArt } from "./Bookcase";
+import { unlockOffice, useOfficeKey, useOfficeOpen } from "./officeKey";
+import { doorSay } from "./doorVoice";
 import { useDoorKey } from "./doorKey";
 import { useClockStopDay, useClockWound, windClock } from "./clock";
+import { useClockCardTaken } from "../cards/boxCard";
+import { LOCK_SCREWS, isScrewUnlocked, unlockScrew, type ScrewCorner } from "./paintingLock";
+import { useMagnifier } from "./loupeStore";
+import { LOUPE_ANCHOR, LOUPE_BOX, LoupeArt, MagnifierFly, MagnifierStyles } from "./Magnifier";
+import { SCALE_DROP_CLASS, putOnScale, useOnScale, type ScaleItem } from "./scaleStore";
 
 // Poche (en haut à gauche) : un rond par objet trouvé, en ligne sous le bouton « Sortir » (retour à la
 // ligne si l'écran est trop étroit) : le bord gauche reste libre pour la flèche « Regarder à gauche ».
@@ -17,8 +24,17 @@ import { useClockStopDay, useClockWound, windClock } from "./clock";
 //  - la clé en laiton → le cadran de l'horloge de la cuisine : arrêtée (à partir du 12), elle la remonte et
 //    y reste (elle quitte la poche) ; tant qu'elle marche : « L'horloge est déjà remontée. » ;
 //    sur la serrure de la porte du bureau (vue face au mur de la bibliothèque) : ce n'est pas la bonne clé ;
+//    sur les deux petits ronds de droite du tableau du salon (en gros plan) : elle tourne leur tête carrée,
+//    les deux tournés, le tableau s'ouvre sur un coffre-fort ; les ronds de gauche ne bougent pas.
+//    Elle sert deux fois : plantée dans l'horloge, elle revient dans la poche une fois la carte de
+//    l'horloge prise (le tableau se reverrouille à chaque visite : elle y resservira) ;
+//  - la clé dorée du bureau (coffre-fort du salon) : ce qu'elle ouvre reste à faire (lâchée, elle revient) ;
+//  - la loupe (meuble d'angle du couloir) → partout (village, pièces, gros plans) : elle grossit ce qu'elle survole ;
+//    lâchée, elle revient dans la poche ;
 //  - un exemplaire de carte trouvé hors de l'album (cachette, sachet…) → l'album ouvert : il est rangé
 //    sur la page de sa rareté et quitte la poche.
+//  - n'importe lequel → le plateau du pèse-personne de la salle de bain, en gros plan seulement : il y
+//    reste posé (son rond se vide) jusqu'à ce qu'on le reprenne ou qu'on quitte le gros plan.
 // Lâché ailleurs, l'objet revient dans la poche. Un double toucher (ou double clic) le montre en gros plan.
 type Drop = { kind: "home" } | { kind: "try"; x: number; y: number } | { kind: "done"; x: number; y: number; after: () => void };
 
@@ -31,10 +47,30 @@ function hitBox(selector: string, x: number, y: number, m: number) {
   return null;
 }
 
+// plateau du pèse-personne (gros plan) sous le point : l'objet y est posé
+function scaleDrop(x: number, y: number, item: ScaleItem): Drop | null {
+  const r = hitBox(`.${SCALE_DROP_CLASS}`, x, y, 0);
+  if (!r) return null;
+  playEffect(item.kind === "card" ? "page" : item.kind === "loupe" ? "livre-sort" : "cle");
+  return { kind: "done", x, y, after: () => putOnScale(item) };
+}
+
+// petit rond du tableau (gros plan) sous le point (x, y)
+function screwAt(x: number, y: number, m: number) {
+  for (const el of document.querySelectorAll<SVGElement>(".pt-screw-target")) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m) {
+      return { corner: el.dataset.corner as ScrewCorner, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+  }
+  return null;
+}
+
 function PocketSlot({
   label,
   icon,
   fly,
+  flyClass,
   size,
   anchor,
   onDrop,
@@ -43,8 +79,10 @@ function PocketSlot({
   label: string;
   /** dessin dans le rond */
   icon: React.ReactNode;
-  /** dessin de l'objet qu'on déplace (taille size) */
-  fly: React.ReactNode;
+  /** dessin de l'objet qu'on déplace (taille size) ; une fonction reçoit la position du doigt */
+  fly: React.ReactNode | ((d: { x: number; y: number; phase: string }) => React.ReactNode);
+  /** classe ajoutée à l'objet qu'on déplace */
+  flyClass?: string;
   size: { w: number; h: number };
   /** point de l'objet placé sous le doigt (pointe de la clé, milieu de la carte) */
   anchor: { x: number; y: number };
@@ -138,10 +176,10 @@ function PocketSlot({
         createPortal(
           // rendu dans <body> : hors de la rangée de la poche (son animation d'entrée le décalerait)
           <div
-            className={`hi-fly is-${drag.phase}`}
+            className={`hi-fly is-${drag.phase} ${flyClass ?? ""}`}
             style={{ left: drag.x - anchor.x, top: drag.y - anchor.y, width: size.w, height: size.h, transformOrigin: `${anchor.x}px ${anchor.y}px` }}
           >
-            {fly}
+            {typeof fly === "function" ? fly(drag) : fly}
           </div>,
           document.body,
         )}
@@ -151,12 +189,20 @@ function PocketSlot({
 
 // La clé est dessinée à mi-taille environ (viewBox de 100 × 32 dans 45 × 14,4 px), bout du canon (x = 30) sous le doigt.
 export default function Pocket() {
-  // la clé reste plantée dans l'horloge une fois celle-ci remontée
+  // la clé reste plantée dans l'horloge une fois celle-ci remontée ; elle revient dans la poche une fois la
+  // carte de l'horloge prise (elle sert encore pour le tableau, reverrouillé à chaque visite)
   const keyTaken = useDoorKey();
   const clockWound = useClockWound();
-  const hasKey = keyTaken && !clockWound;
+  const clockCard = useClockCardTaken();
+  const hasKey = keyTaken && (!clockWound || clockCard);
   const clockStopped = useClockStopDay();
   const copies = usePocketCopies();
+  const hasLoupe = useMagnifier();
+  // la clé dorée reste dans la serrure du bureau une fois la porte déverrouillée
+  const officeOpen = useOfficeOpen();
+  const hasOfficeKey = useOfficeKey() && !officeOpen;
+  // objet posé sur le pèse-personne : son rond disparaît le temps qu'il y est
+  const onScale = useOnScale();
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
@@ -170,11 +216,11 @@ export default function Pocket() {
     }, delay);
   };
   // objet montré en gros plan (double toucher dans la poche)
-  const [view, setView] = useState<{ kind: "key" } | { kind: "card"; id: string; rarity: CardRarity } | null>(null);
+  const [view, setView] = useState<PocketViewKind | null>(null);
   return (
     <>
       <div className="hi-pockets">
-        {hasKey && (
+        {hasKey && onScale?.kind !== "key" && (
           <PocketSlot
             label="Clé en laiton : fais-la glisser là où elle sert"
             icon={
@@ -193,6 +239,8 @@ export default function Pocket() {
             anchor={{ x: 36, y: 7.2 }}
             onOpen={() => setView({ kind: "key" })}
             onDrop={(x, y) => {
+              const sc = scaleDrop(x, y, { kind: "key" });
+              if (sc) return sc;
               // cadran de l'horloge de la cuisine : la clé file dans le trou de remontoir (cx − 9, cy + 7 sur r = 21)
               const dial = hitBox(".ki-clock-dial", x, y, 14);
               if (dial) {
@@ -206,6 +254,37 @@ export default function Pocket() {
                 playEffect("horloge-remonte");
                 return { kind: "done", ...at, after: windClock };
               }
+              // petits ronds du tableau (gros plan) : la clé emboîte la tête carrée
+              const screw = screwAt(x, y, 16);
+              if (screw) {
+                const at = { x: screw.x, y: screw.y };
+                if (!LOCK_SCREWS.includes(screw.corner)) {
+                  playEffect("cle-refus");
+                  say("Ce rond-là ne tourne pas…", 180);
+                  return { kind: "try", ...at };
+                }
+                if (isScrewUnlocked(screw.corner)) {
+                  say("Celui-ci est déjà tourné.", 180);
+                  return { kind: "try", ...at };
+                }
+                playEffect("cle");
+                const corner = screw.corner;
+                setTimeout(() => {
+                  unlockScrew(corner);
+                  if (LOCK_SCREWS.every(isScrewUnlocked)) {
+                    playEffect("placard", true);
+                    say("Le tableau pivote… un coffre-fort !", 400);
+                  } else say("Clac ! Le rond a tourné.", 0);
+                }, 350);
+                return { kind: "try", ...at };
+              }
+              // verrou des W.C. du couloir (occupés) : la clé s'y glisse… et on se fait crier dessus
+              const wc = hitBox(".co-wc-lock", x, y, 24);
+              if (wc) {
+                playEffect("cle-refus");
+                setTimeout(() => doorSay("wc", "Ohhhh\ntu fais quoi là !!!!!!"), 250);
+                return { kind: "try", x: wc.left + wc.width / 2, y: wc.top + wc.height / 2 };
+              }
               const hole = hitBox(".rv-turned .hi-keyhole", x, y, 30);
               if (!hole) return { kind: "home" };
               // la clé entre dans la serrure (dans la fente), on force… rien ne tourne
@@ -215,7 +294,54 @@ export default function Pocket() {
             }}
           />
         )}
+        {hasOfficeKey && onScale?.kind !== "officeKey" && (
+          <PocketSlot
+            label="Clé dorée du bureau"
+            icon={
+              <svg viewBox="-50 -16 100 32">
+                <g transform="rotate(-35)">
+                  <DoorKeyArt />
+                </g>
+              </svg>
+            }
+            fly={
+              <svg viewBox="-50 -16 100 32" width="45" height="14.4">
+                <DoorKeyArt />
+              </svg>
+            }
+            size={{ w: 45, h: 14.4 }}
+            anchor={{ x: 37.8, y: 7.2 }}
+            onOpen={() => setView({ kind: "officeKey" })}
+            onDrop={(x, y) => {
+              const sc = scaleDrop(x, y, { kind: "officeKey" });
+              if (sc) return sc;
+              // sur la serrure de la porte du bureau : elle tourne, la porte est déverrouillée
+              const hole = hitBox(".rv-turned .hi-keyhole", x, y, 30);
+              if (!hole) return { kind: "home" };
+              playEffect("coffre");
+              say("La porte du bureau est déverrouillée !", 180);
+              return { kind: "done", x: hole.left + hole.width / 2, y: hole.top + hole.height * 0.3, after: unlockOffice };
+            }}
+          />
+        )}
+        {hasLoupe && onScale?.kind !== "loupe" && (
+          <PocketSlot
+            label="Loupe : fais-la glisser pour regarder de plus près"
+            icon={
+              <svg viewBox={`0 0 ${LOUPE_BOX.w} ${LOUPE_BOX.h}`}>
+                <LoupeArt />
+              </svg>
+            }
+            fly={(d) => <MagnifierFly x={d.x} y={d.y} active={d.phase === "drag"} />}
+            flyClass="is-lens"
+            size={LOUPE_BOX}
+            anchor={LOUPE_ANCHOR}
+            onOpen={() => setView({ kind: "loupe" })}
+            onDrop={(x, y) => scaleDrop(x, y, { kind: "loupe" }) ?? { kind: "home" }}
+          />
+        )}
         {copies.map(({ u, id, r: rarity }) => {
+          if (onScale?.kind === "card" && onScale.u === u) return null;
           return (
             <PocketSlot
               key={u}
@@ -234,6 +360,8 @@ export default function Pocket() {
               anchor={{ x: 23, y: 32.2 }}
               onOpen={() => setView({ kind: "card", id, rarity })}
               onDrop={(x, y) => {
+                const sc = scaleDrop(x, y, { kind: "card", u, id, rarity });
+                if (sc) return sc;
                 // seulement sur l'album ouvert (gros plan de la bibliothèque → album → ouvert)
                 const book = hitBox(".bk-art .bk-albumspread", x, y, 0);
                 if (!book) return { kind: "home" };
@@ -248,13 +376,15 @@ export default function Pocket() {
       {toast && <p className="hi-toast">{toast}</p>}
       {view && <PocketView view={view} onClose={() => setView(null)} />}
       <PocketStyles />
+      <MagnifierStyles />
     </>
   );
 }
 
 // Gros plan d'un objet de la poche (au-dessus de tout) ; un toucher n'importe où le referme.
 // La carte est la vraie carte, inclinable (on peut la faire jouer dans la lumière).
-function PocketView({ view, onClose }: { view: { kind: "key" } | { kind: "card"; id: string; rarity: CardRarity }; onClose: () => void }) {
+type PocketViewKind = { kind: "key" } | { kind: "officeKey" } | { kind: "loupe" } | { kind: "card"; id: string; rarity: CardRarity };
+function PocketView({ view, onClose }: { view: PocketViewKind; onClose: () => void }) {
   // Au doigt, le navigateur envoie un « clic » juste après le second toucher, à l'endroit du doigt :
   // le gros plan vient de s'ouvrir là et le recevrait (il se refermerait aussitôt). On l'ignore
   // pendant un court instant après l'ouverture.
@@ -275,6 +405,27 @@ function PocketView({ view, onClose }: { view: { kind: "key" } | { kind: "card";
           <p className="pk-view-cap">
             <strong>Une clé en laiton</strong>
           </p>
+        </>
+      ) : view.kind === "officeKey" ? (
+        <>
+          <svg viewBox="-56 -22 112 44" className="pk-view-key" aria-label="Clé dorée">
+            <g transform="rotate(-12)">
+              <DoorKeyArt />
+            </g>
+          </svg>
+          <p className="pk-view-cap">
+            <strong>Une clé dorée</strong>
+          </p>
+        </>
+      ) : view.kind === "loupe" ? (
+        <>
+          <svg viewBox={`0 0 ${LOUPE_BOX.w} ${LOUPE_BOX.h}`} className="pk-view-loupe" aria-label="Loupe">
+            <LoupeArt />
+          </svg>
+          <p className="pk-view-cap">
+            <strong>Une loupe</strong>
+          </p>
+          <p className="pk-view-hint">Passe-la sur ce que tu veux regarder de près…</p>
         </>
       ) : (
         <>
@@ -419,6 +570,13 @@ export function PocketStyles() {
         }
         .pk-view-key {
           width: min(80vw, 460px);
+          height: auto;
+          overflow: visible;
+          filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.7));
+          animation: pk-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+        }
+        .pk-view-loupe {
+          width: min(45vw, 240px);
           height: auto;
           overflow: visible;
           filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.7));

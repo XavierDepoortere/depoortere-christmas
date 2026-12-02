@@ -27,10 +27,32 @@ export function readStoredCopies(): Copy[] {
   }
 }
 
-// tous les exemplaires : le premier de chaque carte trouvée + les doublons
+// exemplaires partis (déposés sur laBonneCarte : annonce ou offre) : plus dans la collection, même le
+// premier exemplaire d'une carte (la carte reste « découverte »). Liste du compte (useSession) + ceux
+// retirés à l'instant sur cet appareil (markGone).
+export const GONE_STORAGE = "cartes-parties";
+export function readGone(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(GONE_STORAGE) || "[]");
+    return Array.isArray(v) ? v.filter((u) => typeof u === "string") : [];
+  } catch {
+    return [];
+  }
+}
+/** retire tout de suite ces exemplaires de la poche et de l'album (le serveur les a déjà pris) */
+export function markGone(uids: string[]) {
+  try {
+    localStorage.setItem(GONE_STORAGE, JSON.stringify([...new Set([...readGone(), ...uids])]));
+  } catch {}
+  notify();
+  window.dispatchEvent(new Event(PROGRESS_EVENT));
+}
+
+// tous les exemplaires : le premier de chaque carte trouvée + les doublons, sauf ceux partis
 export function readCopies(): Copy[] {
+  const gone = new Set(readGone());
   const firsts = Object.entries(readCollection()).map(([id, r]) => ({ u: firstUid(id), id, r }));
-  return [...firsts, ...readStoredCopies()];
+  return [...firsts, ...readStoredCopies()].filter((c) => !gone.has(c.u));
 }
 
 /** ajoute des doublons (les premiers exemplaires passent par la collection) */

@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
 import { CARD_IDS, RARITIES, validCopy } from "@/app/components/cards/collection";
 import { BUFFET_CARD_ITEM, CLOCK_CARD_ITEM, CLOCK_WOUND_ITEM, validItem } from "@/app/components/session/items";
 
-const GAMES = ["traineau", "boules"];
+const GAMES = ["traineau", "boules", "rennes"];
 
 // Dernière case ouvrable selon la date de Paris (et non celle du navigateur, trop facile à
 // changer) : jusqu'au jour J en décembre, toutes après Noël, aucune avant décembre (le mode
@@ -80,12 +80,16 @@ export async function POST(req: Request) {
       }
     }
     // objets (clé, cartes rangées) : union, on n'en perd jamais
-    const newItems = Array.isArray(body.items) ? body.items.filter(validItem) : [];
+    const traded = new Set(me.tradedAway ?? []);
+    const newItems = Array.isArray(body.items)
+      ? body.items.filter(validItem).filter((i: string) => !(i.startsWith("rangee:") && traded.has(i.slice("rangee:".length))))
+      : [];
     const items = [...new Set([...(me.items ?? []), ...newItems])];
     // doublons de cartes : union par identifiant d'exemplaire (renvoyer deux fois le même ne compte pas
     // double) ; les premiers exemplaires (« first-… ») sont déduits de cards, jamais stockés ici
     const copies = storedCopies(me.copies);
-    const knownCopies = new Set(copies.map((c) => c.u));
+    // (sauf ceux partis dans un échange, que l'appareil peut garder en mémoire : jamais réacceptés)
+    const knownCopies = new Set([...copies.map((c) => c.u), ...(me.tradedAway ?? [])]);
     const newCopies = (Array.isArray(body.copies) ? body.copies : [])
       .filter(validCopy)
       .filter((c: { u: string }) => !c.u.startsWith("first-") && !knownCopies.has(c.u) && (knownCopies.add(c.u), true))

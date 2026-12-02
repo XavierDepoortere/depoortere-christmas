@@ -175,7 +175,82 @@ function startFire(c: AudioContext) {
     });
 }
 
+// --------------------------------------------------------------------------- robinets qui coulent
+// Robinet du lavabo qui coule (Vanity.tsx) : deux couches jouées ensemble (startWater), ruissellement et
+// bulles. Ruissellement : bruit filtré en bande, étouffé, dont l'intensité ondule un peu.
+function startWaterRush(c: AudioContext) {
+  const out = bus(c, 0.7);
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  src.loop = true;
+  const band = c.createBiquadFilter();
+  band.type = "bandpass";
+  band.frequency.value = 600; // étouffé : plus grave
+  band.Q.value = 0.8;
+  const low = c.createBiquadFilter();
+  low.type = "lowpass";
+  low.frequency.value = 1000;
+  const g = c.createGain();
+  g.gain.value = 0.09;
+  // ondulation lente du débit
+  const lfo = c.createOscillator();
+  lfo.frequency.value = 3.1;
+  const lfoG = c.createGain();
+  lfoG.gain.value = 0.018;
+  lfo.connect(lfoG).connect(g.gain);
+  src.connect(band).connect(low).connect(g).connect(out.node);
+  src.start();
+  lfo.start();
+  return () =>
+    out.fadeOut(() => {
+      src.stop();
+      lfo.stop();
+    });
+}
+
+// Bulles : « ploc » aigus dont la hauteur monte, assez serrés pour sonner
+// liquide.
+function startWaterBubbles(c: AudioContext) {
+  const out = bus(c, 0.7);
+  const stop = scheduler(
+    c,
+    (t) => {
+      const o = c.createOscillator();
+      o.type = "sine";
+      const f = 450 + Math.random() * 900; // pas trop aigu
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.exponentialRampToValueAtTime(f * (1.3 + Math.random() * 0.4), t + 0.03);
+      const bg = c.createGain();
+      bg.gain.setValueAtTime(0, t);
+      bg.gain.linearRampToValueAtTime(0.03 + Math.random() * 0.05, t + 0.004);
+      bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+      o.connect(bg).connect(out.node);
+      o.start(t);
+      o.stop(t + 0.05);
+      return 0.015 + Math.random() * 0.06;
+    },
+    0.2,
+  );
+  return () => out.fadeOut(stop);
+}
+
+function startWater(c: AudioContext) {
+  const rush = startWaterRush(c);
+  const bubbles = startWaterBubbles(c);
+  return () => {
+    rush();
+    bubbles();
+  };
+}
+
 // --------------------------------------------------------------------------- sons ponctuels
+// Robinet quart de tour qu'on tourne : petit « tic » métallique de la butée, et un léger frottement.
+function playTap(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  burst(c, master!, t, { freq: 2600, q: 6, gain: 0.18, decay: 0.03 });
+  burst(c, master!, t + 0.15, { freq: 3400, q: 9, gain: 0.22, decay: 0.02 });
+}
+
 // Interrupteur de lampe : « clic-clac » mécanique (un peu plus aigu à l'allumage)
 function playSwitch(c: AudioContext, on: boolean) {
   const t = c.currentTime + 0.01;
@@ -185,40 +260,27 @@ function playSwitch(c: AudioContext, on: boolean) {
   burst(c, master!, t + 0.05, { freq: f * 1.3, q: 6, gain: 0.18, decay: 0.015 });
 }
 
-// Porte fermée à clé : la poignée s'abaisse (déclic du ressort), puis on secoue la porte deux fois :
-// à chaque fois le battant en bois résonne (son grave qui descend) et le pêne claque dans la gâche.
-function playLockedDoor(c: AudioContext) {
-  const t = c.currentTime + 0.01;
-  // résonance du battant : sinus grave dont la hauteur chute, attaque franche
-  const thunk = (at: number, f0: number, gain: number) => {
-    const o = c.createOscillator();
-    o.type = "sine";
-    o.frequency.setValueAtTime(f0, at);
-    o.frequency.exponentialRampToValueAtTime(f0 * 0.55, at + 0.16);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0, at);
-    g.gain.linearRampToValueAtTime(gain, at + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
-    o.connect(g).connect(master!);
-    o.start(at);
-    o.stop(at + 0.22);
-  };
-  // déclic de la poignée qu'on abaisse
+// Déclic métallique de la poignée qu'on abaisse (ressort du bec-de-cane)
+function handleClick(c: AudioContext, t: number) {
   burst(c, master!, t, { freq: 3200, q: 10, gain: 0.25, decay: 0.02 });
   burst(c, master!, t + 0.004, { freq: 1100, q: 4, gain: 0.25, decay: 0.04 });
-  // deux secousses, la seconde plus faible
-  [
-    [0.11, 1],
-    [0.3, 0.8],
-  ].forEach(([dt, k]) => {
-    const at = t + dt;
-    thunk(at, 120 + Math.random() * 15, 0.7 * k);
-    burst(c, master!, at, { freq: 260, q: 0.9, gain: 0.5 * k, decay: 0.09, type: "lowpass" });
-    // pêne contre la gâche : clac métallique, puis petit rebond
-    burst(c, master!, at + 0.006, { freq: 1900, q: 5, gain: 0.4 * k, decay: 0.035 });
-    burst(c, master!, at + 0.01, { freq: 650, q: 3, gain: 0.3 * k, decay: 0.05 });
-    burst(c, master!, at + 0.045 + Math.random() * 0.01, { freq: 2300, q: 8, gain: 0.15 * k, decay: 0.025 });
-  });
+}
+
+// Porte fermée à clé : on abaisse la poignée deux fois, vite (deux déclics), rien ne s'ouvre
+function playLockedDoor(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  handleClick(c, t);
+  handleClick(c, t + 0.13);
+}
+
+// Porte qu'on ouvre : un seul déclic de poignée, puis le pêne qui sort de la gâche (petit clac métallique,
+// une fois la poignée en bas). Pas de grincement de gonds : il sonnait comme un courant d'air.
+function playDoorOpen(c: AudioContext) {
+  const t = c.currentTime + 0.01;
+  handleClick(c, t);
+  const at = t + 0.14;
+  burst(c, master!, at, { freq: 1900, q: 5, gain: 0.22, decay: 0.03 });
+  burst(c, master!, at + 0.004, { freq: 650, q: 3, gain: 0.18, decay: 0.05 });
 }
 
 // Clé qu'on prend : petit tintement métallique (deux notes métalliques) + frottement sur le velours.
@@ -600,6 +662,126 @@ function playWind(c: AudioContext) {
   });
 }
 
+// Molette du coffre-fort : petit cran sec à chaque chiffre (« on = true » : cran des dizaines, plus marqué)
+function playDialTick(c: AudioContext, big: boolean) {
+  const t = c.currentTime + 0.005;
+  burst(c, master!, t, { freq: big ? 2200 : 2900, q: 2.5, gain: big ? 0.24 : 0.15, decay: big ? 0.045 : 0.03 });
+  // petit corps métallique sous le clic (le cran qui retombe)
+  burst(c, master!, t + 0.004, { freq: big ? 900 : 1200, q: 1.5, gain: big ? 0.12 : 0.07, decay: 0.025 });
+}
+
+// Coffre-fort qui se déverrouille (bonne combinaison) : « CLIC-CLAC » métallique net et bien audible (le pêne
+// d'acier qui saute hors de sa gâche), joué un instant après le tic de la molette pour ne pas se confondre avec lui.
+// Chaque impact : claquement large bande très bref + résonance métallique courte (partiels inharmoniques) + corps.
+function metalHit(c: AudioContext, at: number, base: number, k: number) {
+  burst(c, master!, at, { freq: 3000, q: 0.7, gain: 0.55 * k, decay: 0.012, type: "highpass" });
+  burst(c, master!, at, { freq: base * 1.9, q: 5, gain: 0.35 * k, decay: 0.03 });
+  for (const [mul, g0, d] of [
+    [1, 0.16, 0.11],
+    [2.41, 0.09, 0.07],
+    [3.93, 0.05, 0.05],
+  ]) {
+    const o = c.createOscillator();
+    o.type = "sine";
+    o.frequency.value = base * mul;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(g0 * k, at + 0.001);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + d);
+    o.connect(g).connect(master!);
+    o.start(at);
+    o.stop(at + d + 0.01);
+  }
+  burst(c, master!, at + 0.002, { freq: 420, q: 1, gain: 0.3 * k, decay: 0.06, type: "lowpass" });
+}
+function playSafe(c: AudioContext) {
+  const t = c.currentTime + 0.12;
+  metalHit(c, t, 1250, 1); // clic
+  metalHit(c, t + 0.09, 880, 1.15); // clac (plus grave, le pêne en butée)
+}
+
+// --------------------------------------------------------------------------- globe terrestre
+// Globe qui tourne sur ses pivots, son volontairement sourd : frottement continu (souffle coupé dans les
+// aigus, un peu plus ouvert quand il tourne vite), grondement du pied et petits « toc » étouffés du pivot,
+// d'autant plus serrés qu'il va vite.
+// Piloté en continu par la vitesse (setGlobeSpin) ; s'éteint seul si plus rien n'arrive (doigt arrêté).
+let spinVoice: {
+  air: GainNode;
+  airF: BiquadFilterNode;
+  hum: GainNode;
+  srcs: AudioBufferSourceNode[];
+  angle: number;
+  last: number;
+  idle: ReturnType<typeof setTimeout> | null;
+  stop: ReturnType<typeof setTimeout> | null;
+} | null = null;
+
+function spinVoiceFor(c: AudioContext) {
+  if (spinVoice) return spinVoice;
+  const loop = () => {
+    const src = c.createBufferSource();
+    src.buffer = noise;
+    src.loop = true;
+    src.start(c.currentTime, Math.random() * 1.5);
+    return src;
+  };
+  const a = loop();
+  const airF = c.createBiquadFilter();
+  airF.type = "lowpass"; // sourd : on ne garde que le bas du souffle
+  airF.Q.value = 0.7;
+  airF.frequency.value = 300;
+  const air = c.createGain();
+  air.gain.value = 0;
+  a.connect(airF).connect(air).connect(master!);
+  const h = loop();
+  const humF = c.createBiquadFilter();
+  humF.type = "lowpass";
+  humF.frequency.value = 110;
+  const hum = c.createGain();
+  hum.gain.value = 0;
+  h.connect(humF).connect(hum).connect(master!);
+  spinVoice = { air, airF, hum, srcs: [a, h], angle: 0, last: performance.now(), idle: null, stop: null };
+  return spinVoice;
+}
+
+/** vitesse de rotation du globe (radians par milliseconde, signe ignoré) ; 0 = arrêté */
+export function setGlobeSpin(speed: number) {
+  const c = audio();
+  if (!c) return;
+  if (c.state !== "running") void c.resume();
+  const k = Math.min(1, Math.abs(speed) / 0.012);
+  if (k < 0.01 && !spinVoice) return;
+  const v = spinVoiceFor(c);
+  const t = c.currentTime;
+  v.air.gain.setTargetAtTime(0.104 * Math.pow(k, 0.8), t, 0.06);
+  v.airF.frequency.setTargetAtTime(260 + 420 * k, t, 0.08);
+  v.hum.gain.setTargetAtTime(0.192 * k, t, 0.08);
+  // cliquetis du pivot : un petit clic métallique tous les 20° parcourus
+  const now = performance.now();
+  v.angle += Math.abs(speed) * Math.min(100, now - v.last);
+  v.last = now;
+  while (v.angle > 0.35) {
+    v.angle -= 0.35;
+    if (k > 0.05) burst(c, master!, t + Math.random() * 0.01, { freq: 520 + Math.random() * 160, q: 2, gain: 0.032 + 0.032 * k, decay: 0.03 });
+  }
+  // plus de nouvelles (doigt immobile) : on se tait ; silence prolongé : on libère les sources
+  if (v.idle) clearTimeout(v.idle);
+  if (v.stop) clearTimeout(v.stop);
+  v.idle = k > 0.01 ? setTimeout(() => setGlobeSpin(0), 150) : null;
+  v.stop =
+    k > 0.01
+      ? null
+      : setTimeout(() => {
+          v.srcs.forEach((src) => {
+            src.stop();
+            src.disconnect();
+          });
+          v.air.disconnect();
+          v.hum.disconnect();
+          if (spinVoice === v) spinVoice = null;
+        }, 1500);
+}
+
 const EFFECTS = {
   page: playPage,
   carte: playCardReveal,
@@ -607,6 +789,8 @@ const EFFECTS = {
   "livre-sort": playBookOut,
   interrupteur: playSwitch,
   "porte-fermee": playLockedDoor,
+  "porte-ouvre": playDoorOpen,
+  robinet: playTap,
   cle: playKey,
   "cle-refus": playWrongKey,
   "horloge-remonte": playWind,
@@ -619,6 +803,8 @@ const EFFECTS = {
   "boule-mur": playSplatWall,
   "boule-sapin": playSplatTree,
   "etoile-tourne": playStarSpin,
+  molette: playDialTick,
+  coffre: playSafe,
 };
 export type Effect = keyof typeof EFFECTS;
 
@@ -845,7 +1031,7 @@ function startVinyl(c: AudioContext) {
   return () => out.fadeOut(stop);
 }
 
-const AMBIENCES = { tictac: startTicking, feu: startFire, radio: startRadio, vinyle: startVinyl };
+const AMBIENCES = { tictac: startTicking, feu: startFire, radio: startRadio, vinyle: startVinyl, eau: startWater };
 export type Ambience = keyof typeof AMBIENCES;
 
 // Joue une ambiance en continu tant que le composant est monté et `on` vrai.

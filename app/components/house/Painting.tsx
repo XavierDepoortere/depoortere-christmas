@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { rng } from "@/lib/rng";
 import SleighShape from "../village/SleighShape";
+import { Screw } from "./screw";
 
 // Peinture « La nuit du traîneau », dessinée dans un repère 400×260.
 // La même œuvre sert dans le cadre du salon et en gros plan.
@@ -93,7 +94,8 @@ export function PaintingArt() {
 }
 
 // Cadre doré mouluré (x, y = coin haut-gauche ; b = largeur de la moulure)
-export function GoldFrame({ x, y, w, h, b }: { x: number; y: number; w: number; h: number; b: number }) {
+// `image` : toile peinte (image) à la place du dessin « La nuit du traîneau »
+export function GoldFrame({ x, y, w, h, b, image }: { x: number; y: number; w: number; h: number; b: number; image?: string }) {
   const c = b * 0.55; // taille des ornements d'angle
   return (
     <g>
@@ -110,23 +112,24 @@ export function GoldFrame({ x, y, w, h, b }: { x: number; y: number; w: number; 
       {/* biseaux */}
       <rect x={x + b * 0.18} y={y + b * 0.18} width={w - b * 0.36} height={h - b * 0.36} fill="none" stroke="#fff3c8" strokeWidth={b * 0.08} opacity="0.7" />
       <rect x={x + b * 0.55} y={y + b * 0.55} width={w - b * 1.1} height={h - b * 1.1} fill="none" stroke="#7a5210" strokeWidth={b * 0.1} opacity="0.6" />
-      {/* ornements d'angle */}
+      {/* petits ronds d'angle à tête carrée, comme ceux du tableau du chalet (ici purement décoratifs) */}
       {[
         [x + b / 2, y + b / 2],
         [x + w - b / 2, y + b / 2],
         [x + b / 2, y + h - b / 2],
         [x + w - b / 2, y + h - b / 2],
       ].map(([ox, oy], k) => (
-        <g key={k}>
-          <circle cx={ox} cy={oy} r={c * 0.55} fill="#ffe9a8" />
-          <circle cx={ox} cy={oy} r={c * 0.28} fill="#b8862b" />
-        </g>
+        <Screw key={k} cx={ox} cy={oy} r={c * 0.4} />
       ))}
       {/* filet sombre puis la toile */}
       <rect x={x + b - 2} y={y + b - 2} width={w - 2 * b + 4} height={h - 2 * b + 4} fill="#2a1a08" />
-      <svg x={x + b} y={y + b} width={w - 2 * b} height={h - 2 * b} viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice">
-        <PaintingArt />
-      </svg>
+      {image ? (
+        <image href={image} x={x + b} y={y + b} width={w - 2 * b} height={h - 2 * b} preserveAspectRatio="xMidYMid slice" />
+      ) : (
+        <svg x={x + b} y={y + b} width={w - 2 * b} height={h - 2 * b} viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice">
+          <PaintingArt />
+        </svg>
+      )}
     </g>
   );
 }

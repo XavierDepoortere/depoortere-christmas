@@ -55,10 +55,27 @@ model Participant {
   // [{ "u": "<identifiant unique>", "id": "<carte>", "r": "<rareté>" }] (voir cards/collection.ts)
   copies          Json     @default("[]")
 
+  // Exemplaires partis (déposés sur laBonneCarte, puis échangés ou rendus par la poste) : plus possédés,
+  // jamais réacceptés de l'appareil (sinon le navigateur, qui les garde, les renverrait au compte).
+  // Peut contenir "first-<carte>" : le premier exemplaire est parti, la carte reste « découverte » (cards)
+  tradedAway      String[] @default([])
+
+  // Enclos (jeu caché de l'ordinateur du bureau) : dernier niveau terminé (1 = partie d'essai, ne compte pas)
+  // et score total, recalculés par le serveur (il rejoue chaque niveau) ; enclosAt = quand ce total a été
+  // atteint (à égalité, le premier arrivé passe devant au classement)
+  enclosLevel     Int       @default(1)
+  enclosTotal     Int       @default(0)
+  enclosAt        DateTime?
+
   // Relations
   drawsMade     Draw[] @relation("Drawer")
   drawsReceived Draw[] @relation("Drawn")
   sessions      Session[]
+  listings      Listing[]
+  tradeOffers   TradeOffer[]
+  parcels       Parcel[]
+
+  @@index([enclosTotal])
 }
 
 model Session {
@@ -107,4 +124,54 @@ model Draw {
   drawn       Participant @relation("Drawn", fields: [drawnId], references: [id], onDelete: Cascade)
   
   @@unique([drawerId])
+}
+
+// laBonneCarte (navigateur de l'ordinateur du bureau) : annonces d'échange de cartes entre joueurs.
+// Une annonce propose un ou plusieurs exemplaires (doublons) ; les autres y répondent par une offre
+// (un ou plusieurs de leurs doublons) ; l'auteur accepte (échange fait, annonce close) ou refuse.
+// cards : [{ u, id, r }] : les exemplaires quittent la collection dès le dépôt (annonce ou offre) ; à la
+// fin, ils sont livrés par la boîte aux lettres (Parcel) au nouveau propriétaire, ou rendus à l'ancien
+model Listing {
+  id        String       @id @default(cuid())
+  sellerId  String
+  seller    Participant  @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  cards     Json
+  wants     String       @default("")
+  status    String       @default("open") // open | done | closed
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  offers    TradeOffer[]
+
+  @@index([status])
+  @@index([sellerId])
+}
+
+model TradeOffer {
+  id        String      @id @default(cuid())
+  listingId String
+  listing   Listing     @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  buyerId   String
+  buyer     Participant @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  cards     Json
+  status    String      @default("pending") // pending | accepted | refused | withdrawn | void
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([listingId])
+  @@index([buyerId])
+}
+
+// Colis dans la boîte aux lettres du village : cartes reçues d'un échange, ou rendues (offre refusée,
+// annonce retirée…). Ouvert (openedAt) : les cartes passent dans la collection du destinataire.
+model Parcel {
+  id        String      @id @default(cuid())
+  toId      String
+  to        Participant @relation(fields: [toId], references: [id], onDelete: Cascade)
+  kind      String      // echange | retour
+  fromName  String      @default("")
+  cards     Json
+  createdAt DateTime    @default(now())
+  openedAt  DateTime?
+
+  @@index([toId, openedAt])
 }
