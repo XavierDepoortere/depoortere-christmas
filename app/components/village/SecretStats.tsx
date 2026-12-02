@@ -30,6 +30,19 @@ type Stats = {
   traineau: GameStats;
   boules: GameStats;
   enclos: { discovered: number; played: number; maxLevel: number; top: number };
+  path?: {
+    painting: number;
+    safe: number;
+    safeCard: number;
+    officeKey: number;
+    office: number;
+    pc: number;
+    restored: number;
+    named: number;
+    deleted: number;
+    deskCard: number;
+    towelCard: number;
+  };
   exchange: { listings: number; offers: number; accepted: number; pending: number };
   both: number;
   none: number;
@@ -193,6 +206,7 @@ const MOCK: Stats = {
   traineau: { discovered: 3, runs: 27, scores: 19, time: { n: 3, median: 349200000, min: 27600000, max: 882000000 } },
   boules: { discovered: 9, runs: 64, scores: 51, time: { n: 8, median: 5700000, min: 240000, max: 183600000 } },
   enclos: { discovered: 5, played: 4, maxLevel: 6, top: 210 },
+  path: { painting: 9, safe: 7, safeCard: 7, officeKey: 7, office: 6, pc: 5, restored: 5, named: 5, deleted: 0, deskCard: 4, towelCard: 2 },
   exchange: { listings: 7, offers: 11, accepted: 3, pending: 2 },
   both: 3,
   none: 3,
@@ -253,6 +267,30 @@ export default function SecretStats({ onClose }: { onClose: () => void }) {
             </p>
             <Bar label="🏆 Les deux mini-jeux" n={stats.both} of={of} />
             <Bar label="🤷 Aucun mini-jeu" n={stats.none} of={of} />
+
+            {stats.path && (
+              <>
+                <h3>🗝️ Chemin vers Enclos</h3>
+                <Bar label="🖼️ Tableau du salon ouvert" n={stats.path.painting} of={of} hint="les 2 ronds de droite tournés avec la clé en laiton" />
+                <Bar label="🔐 Coffre-fort ouvert" n={stats.path.safe} of={of} hint="combinaison des tableaux du couloir" />
+                <Bar label="🎅 Carte Père Noël prise (coffre)" n={stats.path.safeCard} of={of} />
+                <Bar label="🔑 Clé dorée prise" n={stats.path.officeKey} of={of} />
+                <Bar label="🚪 Bureau ouvert" n={stats.path.office} of={of} />
+                <Bar label="💻 Code du PC trouvé" n={stats.path.pc} of={of} hint="écrit dans la buée du miroir de la salle de bain" />
+                <Bar label="♻️ Jeu restauré de la corbeille" n={stats.path.restored} of={of} />
+                <Bar label="✏️ Jeu renommé (Enclos)" n={stats.path.named} of={of} />
+                <Bar label="🦌 Enclos lancé" n={stats.enclos.discovered} of={of} />
+                <Bar label="🏁 Au moins un niveau fini" n={stats.enclos.played} of={of} />
+                {stats.path.deleted > 0 && (
+                  <p className="ss-hint">
+                    ⚠️ {stats.path.deleted} joueur{stats.path.deleted > 1 ? "s ont" : " a"} vidé la corbeille avec le jeu dedans (perdu)
+                  </p>
+                )}
+                <p className="ss-hint">
+                  Autres cartes cachées : tiroir du bureau {stats.path.deskCard} · serviettes du lavabo {stats.path.towelCard}
+                </p>
+              </>
+            )}
 
             <CollectionBlock c={stats.collection} of={of} />
 

@@ -151,6 +151,23 @@ export async function GET() {
           top: played.reduce((m, p) => Math.max(m, p.enclosTotal), 0),
         };
       })(),
+      path: (() => {
+        // chemin vers Enclos, étape par étape (objets du compte) : où les joueurs bloquent
+        const it = (i: string) => active.filter((p) => p.items.includes(i)).length;
+        return {
+          painting: it("tableau-ouvert"),
+          safe: it("coffre-ouvert"),
+          safeCard: it("coffre-carte"),
+          officeKey: it("cle-bureau"),
+          office: it("bureau-ouvert"),
+          pc: it("ordinateur-deverrouille"),
+          restored: it("jeu-restaure"),
+          named: it("jeu-renomme"),
+          deleted: it("jeu-supprime"),
+          deskCard: it("bureau-tiroir-carte"),
+          towelCard: it("serviettes-carte"),
+        };
+      })(),
       exchange: {
         // annonces publiées ; offres par statut (acceptée = échange fait)
         listings,
